@@ -1,4 +1,4 @@
-"""REST API: auth dan health. Shared objects live on app.state: session_factory, env, poller.
+"""REST API: auth, health, setting, tes Telegram dan status bot. Shared objects live on app.state: session_factory, env, poller.
 No secret is ever returned."""
 from __future__ import annotations
 
@@ -11,10 +11,13 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import text
 
-from cashflow import auth
+from cashflow import auth, diagnostics
 from cashflow.auth import IpLocked, LoginFailed, LoginLocked, check_origin, require_user
+from cashflow.settings_store import load_settings, public_settings, save_settings
 
 log = logging.getLogger(__name__)
+
+TEST_COOLDOWN_S = 5
 
 router = APIRouter(prefix="/api")
 authed = [Depends(require_user)]
@@ -119,3 +122,41 @@ async def get_health(request: Request):
         log.warning("health: database check failed")
         db = False
     return JSONResponse({"status": "ok" if db else "degraded", "db": db}, status_code=200 if db else 503)
+
+
+# ---- setting dan bot ---------------------------------------------------------
+@router.get("/settings", dependencies=authed)
+async def get_settings(request: Request):
+    with request.app.state.session_factory() as s:
+        return public_settings(load_settings(s))
+
+
+@router.post("/settings", dependencies=mutating)
+async def post_settings(request: Request, changes: dict):
+    with request.app.state.session_factory() as s:
+        try:
+            return public_settings(save_settings(s, changes))
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from None
+
+
+def _cooldown(request: Request, name: str) -> None:
+    last = request.app.state.diag_last
+    now = time.monotonic()
+    if now - last.get(name, -TEST_COOLDOWN_S) < TEST_COOLDOWN_S:
+        raise HTTPException(429, f"tunggu {TEST_COOLDOWN_S} detik sebelum tes lagi")
+    last[name] = now
+
+
+@router.post("/test/telegram", dependencies=mutating)
+async def post_test_telegram(request: Request):
+    _cooldown(request, "telegram")
+    with request.app.state.session_factory() as s:
+        st = load_settings(s)
+    return await diagnostics.check_telegram(st.telegram_bot_token, st.telegram_chat_id)
+
+
+@router.get("/bot/status", dependencies=authed)
+async def get_bot_status(request: Request):
+    poller = request.app.state.poller
+    return {"state": "off", "detail": ""} if poller is None else poller.status()

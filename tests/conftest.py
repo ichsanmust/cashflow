@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
 
+from cashflow import secret_box
 from cashflow.auth import set_password
 from cashflow.config import Env
 from cashflow.db import init_db, make_engine, make_session_factory
@@ -11,6 +12,14 @@ NOW = 1798178400  # 25 Des 2026 13:00 WIB
 PW = "correct-horse-battery"
 ORIGIN = {"Origin": "http://testserver"}
 DB_URL = "mysql+pymysql://u:DBPASS-SECRET@h/db"  # tidak pernah disambungkan
+
+
+@pytest.fixture(autouse=True)
+def secret_key_file(tmp_path, monkeypatch):
+    """Kunci enkripsi test tidak boleh menyentuh data/secret.key."""
+    path = tmp_path / "secret.key"
+    monkeypatch.setattr(secret_box, "KEY_FILE", path)
+    return path
 
 
 @pytest.fixture
