@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from cashflow.models import Transaction
 from cashflow.money import MAX_AMOUNT, format_rp, parse_amount, total
-from cashflow.timeutil import month_range, wib_datetime, year_range
+from cashflow.timeutil import month_range, wib_datetime, wib_ts, year_range
 
 TEXT_MAX = 255
 MIN_YEAR, MAX_YEAR = 2000, 2099
@@ -133,6 +133,17 @@ def list_month(s: Session, year: int, month: int) -> list[Transaction]:
 def list_year(s: Session, year: int) -> list[Transaction]:
     """Transaksi satu tahun WIB, terlama dulu."""
     return _between(s, *year_range(year))[::-1]
+
+
+def similar(s: Session, tx_type: str | None, ts: int, amount: int | None, source_hash: str | None = None) -> Transaction | None:
+    """Transaksi yang mungkin sama: tipe dan nilainya sama di hari itu (WIB), atau dari gambar yang sama. Yang terakhir dicatat."""
+    day = wib_ts(wib_datetime(ts).replace(hour=0, minute=0, second=0))
+    same = (Transaction.amount == amount) & (Transaction.occurred_ts >= day) & (Transaction.occurred_ts < day + 86400)
+    if tx_type is not None:
+        same &= Transaction.tx_type == tx_type
+    if source_hash:
+        same = or_(same, Transaction.source_hash == source_hash)
+    return s.scalar(select(Transaction).where(same).order_by(Transaction.id.desc()).limit(1))
 
 
 _MONEY = re.compile(r"(?<!\S)(?:[-+−–]\s*)?(?:(?:rp\.?|idr)\s*)?([0-9][0-9.,]*)(?:\s*(rb|ribu|k|jt|juta))?(?!\S)", re.IGNORECASE)

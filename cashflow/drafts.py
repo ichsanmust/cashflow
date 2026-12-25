@@ -2,7 +2,7 @@
 Setiap fungsi yang mengubah draf langsung commit, supaya kartu tetap benar walau app mati di tengah jalan."""
 from __future__ import annotations
 
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -12,7 +12,6 @@ from cashflow.bot.text_input import clean, parse_deduction, parse_when
 from cashflow.ledger import TEXT_MAX, TxInput
 from cashflow.models import Draft, Transaction
 from cashflow.money import format_rp, parse_amount, total
-from cashflow.timeutil import wib_datetime, wib_ts
 
 KEEP_SECONDS = 7 * 86400
 FIELDS = ("time", "description", "amount", "deduction")
@@ -145,14 +144,7 @@ def warnings(s: Session, d: Draft) -> list[str]:
         counted = total(d.tx_type, d.amount, d.deduction)
         if d.printed_total != counted:
             out.append(f"Total di struk {format_rp(d.printed_total)}, hitungan {format_rp(counted)}")
-    day = wib_ts(wib_datetime(d.occurred_ts).replace(hour=0, minute=0, second=0))
-    same = ((Transaction.amount == d.amount) & (Transaction.occurred_ts >= day)
-            & (Transaction.occurred_ts < day + 86400))
-    if d.tx_type is not None:
-        same &= Transaction.tx_type == d.tx_type
-    if d.source_hash:
-        same = or_(same, Transaction.source_hash == d.source_hash)
-    t = s.scalar(select(Transaction).where(same).order_by(Transaction.id.desc()).limit(1))
+    t = ledger.similar(s, d.tx_type, d.occurred_ts, d.amount, d.source_hash)
     if t is not None:
         out.append(f"Mungkin sudah tercatat: {t.description}, {format_rp(t.amount)}")
     return out

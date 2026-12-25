@@ -82,4 +82,5 @@ Test tidak menyentuh internet, Telegram, AI, atau MySQL.
 
 - Aturan kerja (branch, changelog, model per task): [`CLAUDE.md`](CLAUDE.md)
 - Riwayat perubahan: [`docs/CHANGELOG.md`](docs/CHANGELOG.md)
+- Rencana yang belum dikerjakan: [`docs/RENCANA.md`](docs/RENCANA.md)
 - Spec, plan, dan catatan bug fix: [`docs/superpowers/README.md`](docs/superpowers/README.md)

@@ -319,6 +319,8 @@ function openForm(item, saved = null) {
       sourceHash = r.source_hash;
       printed = r.printed_total;
       hints = r.notes;
+      answered = false;
+      checked = "";
       put(at, r.occurred_at);
       put(desc, r.description);
       put(amount, r.amount && amountText(r.amount));
@@ -340,6 +342,28 @@ function openForm(item, saved = null) {
   }
 
   const boxes = { at, desc, amount, deduction, note };
+  // ---- mungkin sudah tercatat: dicek ke server setiap isiannya berubah, tidak menghalangi simpan
+  const twin = el("p", { class: "note twin", "aria-live": "polite", hidden: true });
+  let checked = "", checking = 0, answered = false;   // answered: petunjuk dari pembacaan file sudah digantikan
+  function checkTwin(a) {
+    const body = { type, occurred_at: at.input.value.slice(0, 16), amount: a, ...(sourceHash && { source_hash: sourceHash }) };
+    const key = JSON.stringify(body);
+    if (item || key === checked) return;
+    checked = key;
+    clearTimeout(checking);
+    twin.hidden = true;
+    if (type === null || !a || !body.occurred_at) return;
+    checking = setTimeout(async () => {
+      try {
+        const { match } = await api("/api/similar", { body });
+        if (key !== checked) return;
+        if (!answered) { answered = true; refresh(); }
+        twin.textContent = match ? `Mungkin sudah tercatat: ${match.description}, ${rp(match.amount)}, ${when(match.occurred_at)}. Tetap bisa disimpan.` : "";
+        twin.hidden = !match;
+      } catch { /* hanya petunjuk */ }
+    }, 300);
+  }
+
   const keep = () => kept.set({ item, type, sourceHash, printed, senderFee, hints, readOnce, picked, saved_at: Date.now(),
     auto: Object.entries(boxes).filter(([, f]) => auto.has(f)).map(([k, f]) => [k, auto.get(f)]),
     values: Object.fromEntries(Object.entries(boxes).map(([k, f]) => [k, f.input.value])) });
@@ -358,10 +382,11 @@ function openForm(item, saved = null) {
     note.input.disabled = !(d > 0);
     noteHint.textContent = d > 0 ? "" : `Isi ${type === "in" ? "potongan" : "admin / tambahan"} dulu.`;
     const count = type === null || a === null || d === null ? null : total(type, a, d);
-    const list = hints.filter((h) => type === null || !h.startsWith("Pilih "));
+    const list = hints.filter((h) => (type === null || !h.startsWith("Pilih ")) && !(answered && h.startsWith("Mungkin sudah tercatat")));
     if (printed !== null && count !== null && count !== printed) list.push(`Total di struk ${formatRp(printed)}, hitungan ${formatRp(count)}`);
     notes.replaceChildren(...list.map((text) => el("li", { text })));
     sum.textContent = count === null ? "—" : formatRp(count);
+    checkTwin(a);
     if (ready) keep();
   }
   let ready = false;   // form yang baru dibuka belum berisi apa pun yang perlu dijaga
@@ -379,7 +404,8 @@ function openForm(item, saved = null) {
       refresh();
     });
   }
-  for (const f of [at, desc, note]) f.input.addEventListener("input", keep);
+  for (const f of [desc, note]) f.input.addEventListener("input", keep);
+  at.input.addEventListener("input", refresh);
 
   const save = el("button", { class: "btn primary", type: "submit", text: "Simpan" });
   const cancel = el("button", { class: "btn", type: "button", text: "Batal", onclick: () => box.close() });
@@ -437,7 +463,7 @@ function openForm(item, saved = null) {
   const fields = el("div", { class: "tx-fields" },
     el("div", { class: "type-pills", role: "group", "aria-label": "Tipe" }, pills),
     at.node, desc.node, amount.node, deduction.node, note.node,
-    el("div", { class: "kv tx-total" }, el("span", { class: "k", text: "Total" }), sum));
+    el("div", { class: "kv tx-total" }, el("span", { class: "k", text: "Total" }), sum), twin);
   const form = el("form", { novalidate: true, onsubmit: submit },
     el("div", { class: "modal-body" },
       el("h4", { class: "modal-title", text: title }),
@@ -449,6 +475,8 @@ function openForm(item, saved = null) {
   const box = openDialog("tx-modal", title, form);
   view.zone = zone;
   box.addEventListener("close", () => {
+    clearTimeout(checking);
+    checked = null;   // jawaban yang masih di jalan tidak boleh menyimpan ulang isian form ini
     reading?.abort();
     view.zone = null;
     kept.drop();
