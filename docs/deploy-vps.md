@@ -46,7 +46,7 @@ VPS yang sudah menjalankan app lain (mis. btc-ai-bot)? Pakai [`deploy-vps-existi
 lsb_release -ds; python3 --version
 free -h; df -h /
 sudo ss -ltnp | grep -E ':(22|80|443|3306|8003)\b' || true
-sudo ss -ltnp | grep sshd
+sudo ss -ltnp | grep -E 'sshd|"systemd"'
 systemctl is-active mysql caddy nginx apache2 2>/dev/null || true
 sudo ufw status || true
 id cashflow 2>/dev/null; ls -d /opt/cashflow 2>/dev/null || true
@@ -61,7 +61,7 @@ curl -s -o /dev/null -w "api.telegram.org: %{http_code}\n" --max-time 8 https://
   sudo add-apt-repository -y ppa:deadsnakes/ppa
   sudo apt install -y python3.12 python3.12-venv
   ```
-- SSH memakai port selain 22 (lihat baris `sshd`): di Tahap 1 izinkan **port itu** di `ufw`, bukan hanya `OpenSSH`.
+- SSH memakai port selain 22 (lihat baris `sshd` atau `systemd`; Ubuntu 24.04 membuka port SSH lewat systemd): di Tahap 1 izinkan **port itu** di `ufw`, bukan hanya `OpenSSH`.
 - User `cashflow` atau folder `/opt/cashflow` sudah ada (instalasi sebelumnya).
 - `api.telegram.org` gagal: bot tidak akan jalan; tanyakan pemilik.
 - `free -h` kolom *available* < 600 MB: usulkan swap 2 GB (lihat Lampiran A).
@@ -335,6 +335,8 @@ Backup jam 04:00, simpan 14 hari. `pipefail` membuat dump yang gagal berhenti se
 Bila sebelumnya kembali ke versi lama **dengan downgrade migrasi**, baca dulu catatan di akhir [Kembali ke versi sebelumnya](#kembali-ke-versi-sebelumnya).
 
 ```bash
+(
+set -e   # berhenti di perintah pertama yang gagal
 cd /opt/cashflow
 sudo -u cashflow git status --short        # harus kosong
 sudo -u cashflow git rev-parse --short HEAD   # catat: versi untuk rollback
@@ -346,9 +348,10 @@ sudo -u cashflow .venv/bin/python scripts/db.py status
 sudo -u cashflow .venv/bin/python scripts/db.py apply
 sudo systemctl restart cashflow
 sleep 8; curl -s http://127.0.0.1:8003/api/health; echo
+)
 ```
 
-Jalankan satu per satu dan berhenti bila ada yang gagal. `db.py apply` menjalankan file baru di `database/update/` (lihat [`database/README.md`](../database/README.md)); migrasi yang belum jalan juga otomatis dijalankan saat aplikasi start. Prompt siap pakai untuk agent: [`prompt-agent-vps.md`](prompt-agent-vps.md).
+Blok ini berhenti sendiri di perintah pertama yang gagal. Bila hasil health tidak muncul di akhir, update belum selesai: laporkan pesan terakhirnya dan jangan melanjutkan. `db.py apply` menjalankan file baru di `database/update/` (lihat [`database/README.md`](../database/README.md)); migrasi yang belum jalan juga otomatis dijalankan saat aplikasi start. Prompt siap pakai untuk agent: [`prompt-agent-vps.md`](prompt-agent-vps.md).
 
 ---
 
@@ -368,11 +371,14 @@ sudo -u cashflow git ls-tree --name-only <versi_lama> migrations/versions/
 2. **Hanya bila `migrations/` berubah:** kode lama menolak start di database yang lebih baru, jadi migrasinya diturunkan **dulu, selagi kode baru masih terpasang**. `<revisi_lama>` adalah angka depan file migrasi terakhir di versi lama (misalnya `0003`). Downgrade bisa **menghapus kolom atau tabel beserta isinya**: minta persetujuan pemilik.
 
 ```bash
+(
+set -e   # berhenti di perintah pertama yang gagal
 cd /opt/cashflow
 sudo -u cashflow .venv/bin/python scripts/db.py backup --full-only --out data/backups
 sudo systemctl stop cashflow
 sudo -u cashflow .venv/bin/python -m alembic current   # catat: <revisi_baru>
 sudo -u cashflow .venv/bin/python -m alembic downgrade <revisi_lama>
+)
 ```
 
 Perubahan data dari `database/update/` tidak ikut dibatalkan; bila perlu, pulihkan dari backup sebelum update dengan `sudo -u cashflow .venv/bin/python scripts/db.py restore data/backups/<file>_full.sql.gz --yes` (service `cashflow` dihentikan dulu, atas persetujuan pemilik).
@@ -380,12 +386,15 @@ Perubahan data dari `database/update/` tidak ikut dibatalkan; bila perlu, pulihk
 3. Pindah ke versi lama:
 
 ```bash
+(
+set -e   # berhenti di perintah pertama yang gagal
 cd /opt/cashflow
 sudo -u cashflow git switch --detach <versi_lama>
 sudo -u cashflow .venv/bin/pip install -r requirements.txt
 sudo systemctl restart cashflow
 sleep 8
 curl -s http://127.0.0.1:8003/api/health; echo
+)
 ```
 
 Update berikutnya memakai langkah update biasa; `git switch main` di sana mengembalikan kode ke branch utama. **Bila tadi migrasinya diturunkan**, jalankan `sudo -u cashflow .venv/bin/python -m alembic upgrade <revisi_baru>` sesudah `pip install` dan sebelum `db.py apply`: file struktur di `database/update/` sudah tercatat pernah jalan, jadi `db.py apply` tidak mengulanginya.

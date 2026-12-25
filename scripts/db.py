@@ -97,6 +97,8 @@ def backup(url_text: str, out: Path, full_only: bool = False, name: str | None =
     url = make_url(url_text)
     out.mkdir(parents=True, exist_ok=True, mode=0o755 if out == INIT else 0o700)
     name = name or stamp()
+    if (out / f"{name}_full.sql.gz").exists():   # dua backup dalam menit yang sama
+        name += datetime.now(WIB).strftime("%S")
     schema = _dump(url, "--no-data", url.database)
     made = []
     if not full_only:

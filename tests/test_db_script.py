@@ -154,3 +154,10 @@ def test_restore_needs_the_app_stopped(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "restore", lambda *a: pytest.fail("tidak boleh jalan"))
     with pytest.raises(SystemExit, match="masih jalan"):
         db.main(["restore", str(dump(tmp_path)), "--yes"])
+
+
+def test_two_backups_in_one_minute(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "_dump", lambda *a: b"x")
+    monkeypatch.setattr(db, "stamp", lambda: "2026-12-25_1607")
+    first, second = (db.backup("mysql+pymysql://u:p@h/x", tmp_path, True)[0] for _ in range(2))
+    assert first.name == "2026-12-25_1607_full.sql.gz" and second.exists() and second != first

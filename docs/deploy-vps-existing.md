@@ -383,6 +383,8 @@ Sesudah token dan API key tersimpan, pemilik mem-backup kunci enkripsi (Tahap 8)
 Bila sebelumnya kembali ke versi lama **dengan downgrade migrasi**, baca dulu catatan di akhir [Kembali ke versi sebelumnya](#kembali-ke-versi-sebelumnya).
 
 ```bash
+(
+set -e   # berhenti di perintah pertama yang gagal
 cd /opt/cashflow
 sudo -u cashflow git status --short        # harus kosong
 sudo -u cashflow git rev-parse --short HEAD   # catat: versi untuk rollback
@@ -396,9 +398,10 @@ sudo systemctl restart cashflow
 sleep 8
 PORT="$(sudo sed -n 's/^APP_PORT=//p' /opt/cashflow/.env)"
 curl -s "http://127.0.0.1:${PORT}/api/health"; echo
+)
 ```
 
-Jalankan satu per satu dan berhenti bila ada yang gagal. `db.py apply` menjalankan file baru di `database/update/` (lihat [`database/README.md`](../database/README.md)); migrasi yang belum jalan juga otomatis dijalankan saat aplikasi start. Prompt siap pakai untuk agent: [`prompt-agent-vps.md`](prompt-agent-vps.md).
+Blok ini berhenti sendiri di perintah pertama yang gagal. Bila hasil health tidak muncul di akhir, update belum selesai: laporkan pesan terakhirnya dan jangan melanjutkan. `db.py apply` menjalankan file baru di `database/update/` (lihat [`database/README.md`](../database/README.md)); migrasi yang belum jalan juga otomatis dijalankan saat aplikasi start. Prompt siap pakai untuk agent: [`prompt-agent-vps.md`](prompt-agent-vps.md).
 
 Hanya service `cashflow` yang direstart. **Sesudahnya** ulangi pengecekan yang sama; hasil dua app lain harus sama seperti sebelum update.
 
@@ -420,11 +423,14 @@ sudo -u cashflow git ls-tree --name-only <versi_lama> migrations/versions/
 2. **Hanya bila `migrations/` berubah:** kode lama menolak start di database yang lebih baru, jadi migrasinya diturunkan **dulu, selagi kode baru masih terpasang**. `<revisi_lama>` adalah angka depan file migrasi terakhir di versi lama (misalnya `0003`). Downgrade bisa **menghapus kolom atau tabel beserta isinya**: minta persetujuan pemilik.
 
 ```bash
+(
+set -e   # berhenti di perintah pertama yang gagal
 cd /opt/cashflow
 sudo -u cashflow .venv/bin/python scripts/db.py backup --full-only --out data/backups
 sudo systemctl stop cashflow
 sudo -u cashflow .venv/bin/python -m alembic current   # catat: <revisi_baru>
 sudo -u cashflow .venv/bin/python -m alembic downgrade <revisi_lama>
+)
 ```
 
 Perubahan data dari `database/update/` tidak ikut dibatalkan; bila perlu, pulihkan dari backup sebelum update dengan `sudo -u cashflow .venv/bin/python scripts/db.py restore data/backups/<file>_full.sql.gz --yes` (service `cashflow` dihentikan dulu, atas persetujuan pemilik).
@@ -432,6 +438,8 @@ Perubahan data dari `database/update/` tidak ikut dibatalkan; bila perlu, pulihk
 3. Pindah ke versi lama:
 
 ```bash
+(
+set -e   # berhenti di perintah pertama yang gagal
 cd /opt/cashflow
 sudo -u cashflow git switch --detach <versi_lama>
 sudo -u cashflow .venv/bin/pip install -r requirements.txt
@@ -439,6 +447,7 @@ sudo systemctl restart cashflow
 sleep 8
 PORT="$(sudo sed -n 's/^APP_PORT=//p' /opt/cashflow/.env)"
 curl -s "http://127.0.0.1:${PORT}/api/health"; echo
+)
 ```
 
 Update berikutnya memakai langkah update biasa; `git switch main` di sana mengembalikan kode ke branch utama. **Bila tadi migrasinya diturunkan**, jalankan `sudo -u cashflow .venv/bin/python -m alembic upgrade <revisi_baru>` sesudah `pip install` dan sebelum `db.py apply`: file struktur di `database/update/` sudah tercatat pernah jalan, jadi `db.py apply` tidak mengulanginya.
