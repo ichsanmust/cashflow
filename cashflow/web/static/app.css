@@ -646,11 +646,13 @@ body.modal-open { overflow: hidden; }
 
 .leg-sw { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 3px; }
 .leg-sw.in, .tip-key.in { background: var(--up); }
+.leg-sw.net, .tip-key.net { background: var(--accent); }
 .leg-sw.out, .tip-key.out { background: var(--down); }
 .chart { min-height: 220px; }
 .chart > .table-loading { min-height: 220px; }
 .chart svg { display: block; -webkit-tap-highlight-color: transparent; }
 .chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .grid.zero { stroke: var(--muted); }
 .chart .axis { fill: var(--muted); font-size: 11px; }
 .chart .col { pointer-events: none; }
 .chart .col.in { fill: var(--up); }
@@ -658,9 +660,11 @@ body.modal-open { overflow: hidden; }
 .chart .line { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .chart .line.in { stroke: var(--up); }
 .chart .line.out { stroke: var(--down); }
+.chart .line.net { stroke: var(--accent); }
 .chart .dot { stroke: var(--card); stroke-width: 1.5; pointer-events: none; }
 .chart .dot.in { fill: var(--up); }
 .chart .dot.out { fill: var(--down); }
+.chart .dot.net { fill: var(--accent); }
 .legend.lines .pill { gap: 4px; }
 .legend.lines .pill[aria-pressed="true"] { color: var(--text); border-color: var(--line-strong); background: var(--surface); }
 .legend.lines .pill[aria-pressed="false"] { text-decoration: line-through; }

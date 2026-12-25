@@ -10,8 +10,7 @@ const asked = new URLSearchParams(location.search).get("year");
 const view = { year: /^20\d\d$/.test(asked || "") ? Number(asked) : thisYear, data: null, token: 0 };   // data null: angka belum tampil
 
 // ---- chart --------------------------------------------------------------------------------
-const LINES = { in: "Masuk", out: "Keluar" };
-const lines = new Set(Object.keys(LINES));   // garis yang tampil di chart performa
+const lines = new Set(["in", "out", "net"]);   // garis yang tampil di chart performa
 
 function renderCharts() {
   const d = view.data;
@@ -21,7 +20,7 @@ function renderCharts() {
       points: d.months.map((m) => ({ ...m, title: `${MONTHS[m.month - 1]} ${d.year}`, short: MONTHS[m.month - 1].slice(0, 3) })) });
   }
   if (!$("years-sec").hidden) {
-    drawChart($("years-chart"), { type: "line", label: "Masuk dan keluar per tahun", shown: [...lines],
+    drawChart($("years-chart"), { type: "line", label: "Masuk, keluar, dan sisa per tahun", shown: [...lines],
       points: d.yearly.map((y) => ({ ...y, title: y.year === thisYear ? `${y.year} (sampai sekarang)` : String(y.year), short: String(y.year) })) });
   }
 }
