@@ -330,12 +330,13 @@ Backup jam 04:00, simpan 14 hari. `pipefail` membuat dump yang gagal berhenti se
 
 **Bila VPS ini sekarang juga menjalankan app lain:** sebelum menjalankan, lakukan **cek kesehatan semua app** dari [Peta aplikasi di VPS](deploy-vps-existing.md#peta-aplikasi-di-vps-saling-melindungi) dan catat hasilnya; bila app lain terpasang tetapi tidak sehat, berhenti dan laporkan. Sesudahnya ulangi; hasilnya harus sama.
 
-Bila sebelumnya kembali ke versi lama, jalankan dulu `sudo -u cashflow git switch main`.
+Bila sebelumnya kembali ke versi lama **dengan downgrade migrasi**, baca dulu catatan di akhir [Kembali ke versi sebelumnya](#kembali-ke-versi-sebelumnya).
 
 ```bash
 cd /opt/cashflow
 sudo -u cashflow git status --short        # harus kosong
 sudo -u cashflow git rev-parse --short HEAD   # catat: versi untuk rollback
+sudo -u cashflow git switch main              # tidak mengubah apa pun bila sudah di main
 sudo -u cashflow .venv/bin/python scripts/db.py backup --full-only --out data/backups
 sudo -u cashflow git pull --ff-only
 sudo -u cashflow .venv/bin/pip install -r requirements.txt
@@ -368,6 +369,7 @@ sudo -u cashflow git ls-tree --name-only <versi_lama> migrations/versions/
 cd /opt/cashflow
 sudo -u cashflow .venv/bin/python scripts/db.py backup --full-only --out data/backups
 sudo systemctl stop cashflow
+sudo -u cashflow .venv/bin/python -m alembic current   # catat: <revisi_baru>
 sudo -u cashflow .venv/bin/python -m alembic downgrade <revisi_lama>
 ```
 
@@ -384,7 +386,7 @@ sleep 8
 curl -s http://127.0.0.1:8003/api/health; echo
 ```
 
-Sebelum update berikutnya, kembali ke branch utama dengan `sudo -u cashflow git switch main`.
+Update berikutnya memakai langkah update biasa. **Bila tadi migrasinya diturunkan**, jalankan `sudo -u cashflow .venv/bin/python -m alembic upgrade <revisi_baru>` sesudah `pip install` dan sebelum `db.py apply`: file struktur di `database/update/` sudah tercatat pernah jalan, jadi `db.py apply` tidak mengulanginya.
 
 ---
 

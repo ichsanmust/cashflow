@@ -133,10 +133,10 @@ else echo "simulasi OK: tidak ada upgrade"; fi
 
 Baris `Inst` yang menampilkan versi terpasang dalam `[...]` berarti upgrade. Bila hasilnya **STOP**, jangan memasang apa pun: tunjukkan daftarnya ke pemilik dan tunggu keputusan.
 
-Hanya bila simulasi OK. `NEEDRESTART_MODE=l` mencegah Ubuntu me-restart service app lain setelah pemasangan; bila `apt-get` bertanya, cocokkan lagi daftarnya dengan simulasi:
+Hanya bila simulasi OK. `NEEDRESTART_MODE=l` mencegah Ubuntu me-restart service app lain setelah pemasangan. `-y` berarti tanpa pertanyaan, jadi jangan jalankan baris ini tanpa simulasi OK tepat sebelumnya:
 
 ```bash
-sudo NEEDRESTART_MODE=l apt-get install --no-upgrade git python3-venv python3-pip
+sudo NEEDRESTART_MODE=l apt-get install -y --no-upgrade git python3-venv python3-pip
 ```
 
 ### Python 3.12 (hanya bila Tahap 0 memerlukannya dan pemilik setuju)
@@ -156,7 +156,7 @@ else echo "simulasi OK: tidak ada upgrade"; fi
 Hanya bila simulasi OK:
 
 ```bash
-sudo NEEDRESTART_MODE=l apt-get install --no-upgrade python3.12 python3.12-venv
+sudo NEEDRESTART_MODE=l apt-get install -y --no-upgrade python3.12 python3.12-venv
 ```
 
 ---
@@ -378,12 +378,13 @@ Sesudah token dan API key tersimpan, pemilik mem-backup kunci enkripsi (Tahap 8)
 
 **Sebelum** menjalankan: **cek kesehatan semua app** dari [Peta aplikasi di VPS](#peta-aplikasi-di-vps-saling-melindungi) dan health publik app BTC (Tahap 0), lalu bandingkan dengan Tahap 0. Bila app lain terpasang tetapi tidak sehat, berhenti dan laporkan.
 
-Bila sebelumnya kembali ke versi lama, jalankan dulu `sudo -u cashflow git switch main`.
+Bila sebelumnya kembali ke versi lama **dengan downgrade migrasi**, baca dulu catatan di akhir [Kembali ke versi sebelumnya](#kembali-ke-versi-sebelumnya).
 
 ```bash
 cd /opt/cashflow
 sudo -u cashflow git status --short        # harus kosong
 sudo -u cashflow git rev-parse --short HEAD   # catat: versi untuk rollback
+sudo -u cashflow git switch main              # tidak mengubah apa pun bila sudah di main
 sudo -u cashflow .venv/bin/python scripts/db.py backup --full-only --out data/backups
 sudo -u cashflow git pull --ff-only
 sudo -u cashflow .venv/bin/pip install -r requirements.txt
@@ -420,6 +421,7 @@ sudo -u cashflow git ls-tree --name-only <versi_lama> migrations/versions/
 cd /opt/cashflow
 sudo -u cashflow .venv/bin/python scripts/db.py backup --full-only --out data/backups
 sudo systemctl stop cashflow
+sudo -u cashflow .venv/bin/python -m alembic current   # catat: <revisi_baru>
 sudo -u cashflow .venv/bin/python -m alembic downgrade <revisi_lama>
 ```
 
@@ -437,7 +439,7 @@ PORT="$(sudo sed -n 's/^APP_PORT=//p' /opt/cashflow/.env)"
 curl -s "http://127.0.0.1:${PORT}/api/health"; echo
 ```
 
-Sebelum update berikutnya, kembali ke branch utama dengan `sudo -u cashflow git switch main`.
+Update berikutnya memakai langkah update biasa. **Bila tadi migrasinya diturunkan**, jalankan `sudo -u cashflow .venv/bin/python -m alembic upgrade <revisi_baru>` sesudah `pip install` dan sebelum `db.py apply`: file struktur di `database/update/` sudah tercatat pernah jalan, jadi `db.py apply` tidak mengulanginya.
 
 ---
 
