@@ -31,16 +31,18 @@ git log --oneline -- cashflow/auth.py
 
 - `2e0a912` Update dan rollback di VPS berhenti bila backup gagal, dan dua backup dalam menit yang sama tidak lagi bentrok. Kedua panduan VPS sudah dicoba di Ubuntu 24.04. Detail: [catatan](superpowers/fixes/2026-12-25-update-lanjut-saat-backup-gagal.md). Deploy: lokal sejak 2026-12-25; VPS belum
 - `45e4278` Restore backup lama tidak lagi membuat aplikasi gagal start: perintah baru `scripts/db.py restore`, yang menyimpan isi sekarang dulu. Detail: [catatan](superpowers/fixes/2026-12-25-restore-backup-lama.md). Deploy: lokal sejak 2026-12-25; VPS belum
-- `3b26c97` Database yang menggantung tidak lagi menahan web dan bot; permintaan yang butuh database dijawab dengan pesan jelas. Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: belum
-- `3b26c97` Bot tidak lagi mengira "admin 100 orang" sebagai admin Rp 100, dan menerima "keluar 25000 500 gram gula". Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: belum
-- `3b26c97` Isian form transaksi kembali setelah login ulang bila sesi habis saat form terbuka. Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: belum
-- `3b26c97` Kartu Telegram yang gagal diperbarui ditampilkan ulang setelah Telegram pulih. Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: belum
-- `3b26c97` File impor diterima satu per satu, jadi beberapa pratinjau sekaligus tidak menumpuk di memori. Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: belum
+- `3b26c97` Database yang menggantung tidak lagi menahan web dan bot; permintaan yang butuh database dijawab dengan pesan jelas. Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: lokal sejak 2026-12-25; VPS belum
+- `3b26c97` Bot tidak lagi mengira "admin 100 orang" sebagai admin Rp 100, dan menerima "keluar 25000 500 gram gula". Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: lokal sejak 2026-12-25; VPS belum
+- `3b26c97` Isian form transaksi kembali setelah login ulang bila sesi habis saat form terbuka. Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: lokal sejak 2026-12-25; VPS belum
+- `3b26c97` Kartu Telegram yang gagal diperbarui ditampilkan ulang setelah Telegram pulih. Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: lokal sejak 2026-12-25; VPS belum
+- `3b26c97` File impor diterima satu per satu, jadi beberapa pratinjau sekaligus tidak menumpuk di memori. Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: lokal sejak 2026-12-25; VPS belum
 - Biaya admin di bukti transfer tidak lagi mengurangi pemasukan, juga bila tipenya salah tap lalu dikoreksi; potongan yang diketik sendiri tetap dipakai (migrasi 0006). Form web membandingkan total di struk dengan hitungan setelah tipe dipilih. Detail: [spec bagian 6](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: lokal sejak 2026-12-25; VPS belum
 - `scripts/local.sh db` berhenti sebelum mengubah apa pun bila nama database atau user MySQL sudah dipakai app lain.
 
 ### Fitur
 
+- `8e3950f` Transaksi bisa disaring: Semua, Pemasukan, atau Pengeluaran, dengan jumlahnya. Total di atas tetap total sebulan. Deploy: belum
+- `8e3950f` Tabel, chart, dan kartu bulan berjalan menampilkan lingkaran berputar selama datanya dimuat. Deploy: belum
 - Tampilan disesuaikan untuk Lenovo Legion Tab Gen 3 (tegak dan mendatar) dan iPhone 15 Pro: tombol dan isian minimal 44 px di layar sentuh, dan isi tidak tertutup Dynamic Island saat iPhone mendatar. Detail: [spec bagian 7](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: lokal sejak 2026-12-25; VPS belum
 - Resume dibuka dengan kartu bulan berjalan (sisa, masuk, keluar, dibanding bulan lalu sampai tanggal yang sama), dan transaksi dari gambar punya ikon i berisi token AI-nya (migrasi 0008). Detail: [spec bagian 7](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: lokal sejak 2026-12-25; VPS belum
 - Resume menampilkan token input dan output AI per bulan dan per tahun, dicatat setiap kali gambar dibaca (migrasi 0007). Detail: [spec bagian 7](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: lokal sejak 2026-12-25; VPS belum
