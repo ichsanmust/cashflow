@@ -64,15 +64,15 @@ def test_wide_image_is_scaled_down():
 
 
 def test_long_receipt_keeps_width():
-    # tinggi 6000: potongan 1500 dengan tumpang tindih 100
-    assert sizes(prepare(jpeg(900, 6000))) == [(900, 1500)] * 4 + [(900, 400)]
+    # tinggi 6000: potongan 1200 dengan tumpang tindih 100
+    assert sizes(prepare(jpeg(900, 6000))) == [(900, 1200)] * 5 + [(900, 500)]
 
 
 def test_parts_overlap_so_no_line_is_lost():
     im = Image.new("RGB", (400, 1600), "white")
-    im.paste("black", (0, 1450, 400, 1490))   # baris teks tepat sebelum batas potongan pertama
+    im.paste("black", (0, 1150, 400, 1190))   # baris teks tepat sebelum batas potongan pertama
     first, second = (Image.open(BytesIO(p)).convert("L") for p in prepare(encode(im)))
-    assert first.getpixel((200, 1470)) < 50 and second.getpixel((200, 70)) < 50
+    assert first.getpixel((200, 1170)) < 50 and second.getpixel((200, 70)) < 50
 
 
 @pytest.mark.parametrize("fmt", ["PNG", "WEBP", "JPEG"])
@@ -93,7 +93,33 @@ def test_exif_rotation_applied():
 
 def test_pdf_pages():
     out = sizes(prepare(pdf(3)))
-    assert len(out) == 3 and all(w == 1000 for w, _ in out)
+    assert len(out) == 6 and all(w == 1000 for w, _ in out)   # A4 selebar 1000 px butuh dua potongan
+
+
+def test_pdf_with_text_before_the_header():
+    assert len(prepare(b"\n" + pdf())) == 2
+
+
+def test_filled_pdf_form_is_visible():
+    """Slip gaji bisa berupa formulir PDF: angkanya ada di isian, bukan di halamannya."""
+    objs = [b"<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[4 0 R]>>>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+            b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 100 100]/Annots[4 0 R]>>",
+            b"<</Type/Annot/Subtype/Widget/FT/Tx/T(a)/V(1)/F 4/Rect[20 20 80 80]/P 3 0 R/AP<</N 5 0 R>>>>",
+            b"<</Type/XObject/Subtype/Form/BBox[0 0 60 60]/Length 17>>stream\n0 g 0 0 60 60 re f\nendstream"]
+    objs[4] = objs[4].replace(b"/Length 17", b"/Length 19")
+    out, offsets = b"%PDF-1.4\n", []
+    for i, body in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj" % i + body + b"endobj\n"
+    xref = len(out)
+    out += b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % xref
+    assert max(Image.open(BytesIO(prepare(out)[0])).getpixel((500, 500))) < 100
+
+
+def test_16_bit_scan_keeps_its_greys():
+    part = prepare(encode(Image.new("I;16", (50, 50), 40_000), "PNG"))[0]
+    assert 145 < Image.open(BytesIO(part)).getpixel((25, 25))[0] < 165
 
 
 def test_total_size_is_capped():

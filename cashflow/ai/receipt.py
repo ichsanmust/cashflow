@@ -22,7 +22,9 @@ _CLIENTS = {"openai": LLMClient, "anthropic": AnthropicClient}
 _TYPES = {"masuk": "in", "pemasukan": "in", "keluar": "out", "pengeluaran": "out"}
 _KEYS = {"tipe", "waktu", "keterangan", "nilai", "potongan", "keterangan_potongan", "total_tercetak"}
 _THINK = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
-_DATE_ONLY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}([T ].+)?")
+# 1.250.000 tanpa tanda kutip bukan JSON yang sah; teks di dalam tanda kutip dilewati
+_GROUPED = re.compile(r'"(?:\\.|[^"\\])*"|(:\s*)(-?[0-9]{1,3}(?:[.,][0-9]{3})+(?:[.,][0-9]{1,2})?)(?=\s*[,}])')
 
 SYSTEM = """Anda membaca foto struk belanja, bukti transfer atau pembayaran, dan slip gaji dari Indonesia, lalu mengisi catatan cashflow milik {owner}.
 
@@ -36,8 +38,8 @@ Aturan:
 - Isi null bila tidak terbaca. Jangan menebak.
 - waktu: tanggal dan jam transaksi yang tercetak. Tanggal Indonesia berurutan hari/bulan/tahun. Bila jamnya tidak ada, tulis YYYY-MM-DD saja.
 - keterangan: singkat, misalnya nama toko, atau "Transfer ke NAMA" dan beritanya. Jangan menulis nomor rekening.
-- Struk belanja atau pembayaran: tipe keluar. nilai = jumlah yang akhirnya dibayar. Diskon atau promo sudah termasuk di jumlah itu dan TIDAK ditulis sebagai potongan.
-- Biaya admin atau layanan yang tercetak terpisah pada pengeluaran: nilai = nominal pokok sebelum biaya itu, potongan = biayanya, keterangan_potongan = "admin" atau nama biayanya. Bila hanya ada total, nilai = total dan potongan null.
+- Struk belanja atau pembayaran: tipe keluar. nilai = jumlah yang akhirnya dibayar, kecuali ada biaya terpisah (aturan berikutnya). Diskon atau promo sudah termasuk di jumlah itu dan TIDAK ditulis sebagai potongan.
+- Biaya admin atau layanan yang tercetak terpisah pada pengeluaran: nilai = jumlah yang akhirnya dibayar dikurangi biaya itu, potongan = biayanya, sehingga nilai + potongan = total_tercetak. keterangan_potongan = "admin" atau nama biayanya. Bila hanya ada total, nilai = total dan potongan null.
 - Bukti transfer: bila pengirimnya {owner}, tipe keluar. Bila penerimanya {owner} dan pengirimnya orang lain, tipe masuk. Bila tidak jelas, tipe keluar.
 - Slip gaji: tipe masuk. nilai = total pendapatan kotor, potongan = jumlah semua potongan, keterangan_potongan = jenis potongannya secara singkat.
 - total_tercetak: total akhir yang tercetak di dokumen, yaitu yang dibayar atau diterima bersih.
@@ -72,11 +74,13 @@ def _json_object(text: str) -> dict:
     """Objek JSON terakhir yang memuat isian struk; teks lain di sekitarnya diabaikan."""
     # parse_float=str: 10.000 di JSON adalah angka 10, padahal maksudnya sepuluh ribu
     decoder = json.JSONDecoder(parse_float=str, parse_constant=lambda _: None)
-    text = _THINK.sub("", text)
+    text = _GROUPED.sub(lambda m: f'{m[1]}"{m[2]}"' if m[2] else m[0], _THINK.sub("", text))
     found, start = None, text.find("{")
     while start != -1:
         try:
             obj, end = decoder.raw_decode(text, start)
+        except RecursionError:
+            break
         except ValueError:
             end = start + 1
         else:
@@ -109,11 +113,14 @@ def _when(value, now: int) -> int | None:
     if not isinstance(value, str):
         return None
     value = value.strip()
+    m = _DATE.fullmatch(value)
+    if not m:
+        return None
     try:
         dt = datetime.fromisoformat(value).replace(tzinfo=None)   # jam yang tercetak di struk
     except ValueError:
         return None
-    if _DATE_ONLY.fullmatch(value):
+    if not m[1]:
         dt = dt.replace(hour=12)
     if dt.year < MIN_YEAR or dt.year > wib_datetime(now).year + 1:
         return None

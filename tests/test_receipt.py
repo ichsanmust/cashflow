@@ -38,6 +38,19 @@ def test_amount_forms(amount):   # AI sering menulis 10.000 sebagai angka JSON
     assert parse('{"tipe":"keluar","nilai":%s}' % amount, NOW).amount == 10_000
 
 
+@pytest.mark.parametrize("amount", ["1.250.000", "1,250,000", "-1.250.000", "1.250.000,00", "1.250.000.00", "1250000"])
+def test_grouped_millions_without_quotes(amount):   # bukan JSON yang sah, tetapi maksudnya jelas
+    want = None if amount.endswith(".00") else 1_250_000
+    assert parse('{"tipe":"keluar", "nilai": %s , "potongan":null}' % amount, NOW).amount == want
+
+
+def test_grouped_payslip_and_untouched_text():
+    r = parse('{"tipe":"masuk","keterangan":"Gaji: 8.500.000, \\"net\\": 1.000.000,","nilai":8.500.000,"potongan":350.000,'
+              '"total_tercetak":8.150.000}', NOW)
+    assert (r.amount, r.deduction, r.printed_total) == (8_500_000, 350_000, 8_150_000)
+    assert r.description == 'Gaji: 8.500.000, "net": 1.000.000,'
+
+
 @pytest.mark.parametrize("amount", ["null", "0", "true", '"tidak ada"', "[1]", "NaN", "1e6", "99999999999999"])
 def test_bad_amount_is_unread(amount):
     assert parse('{"tipe":"keluar","nilai":%s}' % amount, NOW).amount is None
@@ -66,7 +79,7 @@ def test_time_is_the_printed_local_time(raw, want):
     assert parse(json.dumps({"nilai": 1, "waktu": raw}), NOW).occurred_ts == at(*want)
 
 
-@pytest.mark.parametrize("raw", ["2031-01-01", "1999-12-31", "25/12/2026", "kemarin", 5, None])
+@pytest.mark.parametrize("raw", ["2031-01-01", "1999-12-31", "25/12/2026", "kemarin", "20261225", 5, None])
 def test_bad_date_is_unread(raw):
     assert parse(json.dumps({"nilai": 1, "waktu": raw}), NOW).occurred_ts is None
 
@@ -75,7 +88,7 @@ def test_json_found_among_other_text():
     assert parse('<think>{"nilai": 1}</think>Ini hasilnya {contoh}: ' + GOOD + " semoga membantu", NOW).amount == 25_000
 
 
-@pytest.mark.parametrize("text", ["", "bukan json", "[]", "{}", '{"lain": 1}', '{"nilai": 1'])
+@pytest.mark.parametrize("text", ["", "bukan json", "[]", "{}", '{"lain": 1}', '{"nilai": 1', '{"a":' * 20_000])
 def test_parse_rejects(text):
     with pytest.raises(ValueError):
         parse(text, NOW)

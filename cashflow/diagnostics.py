@@ -71,7 +71,7 @@ async def check_ai(st: AppSettings, now: int, client=None) -> dict:
     except receipt.NotConfigured as e:
         return {"ok": False, "detail": str(e)}
     except receipt.ReadFailed as e:
-        return {"ok": False, "detail": f"AI gagal: {e}" + (f": {e.detail}" if e.detail else "")}
+        return {"ok": False, "detail": f"Tes gagal: {e}" + (f": {e.detail}" if e.detail else "")}
     if r.amount != SAMPLE_AMOUNT:
         return {"ok": False, "detail": "AI menjawab, tetapi salah membaca gambar contoh. Pilih model yang bisa membaca gambar."}
     return {"ok": True, "detail": "AI membaca gambar contoh dengan benar."}

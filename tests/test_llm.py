@@ -113,7 +113,7 @@ async def test_anthropic_errors_do_not_leak_key_and_are_not_retried():
         return httpx2.Response(500, json={"type": "error", "error": {"type": "api_error", "message": f"boom {KEY}"}})
     with pytest.raises(LLMError) as ei:
         await _claude(bad).chat("m", "s", "u")
-    assert str(ei.value) == "LLM HTTP 500" and ei.value.detail == "boom ***" and len(calls) == 1
+    assert str(ei.value) == "AI HTTP 500" and ei.value.detail == "boom ***" and len(calls) == 1
 
     def down(req):
         raise httpx2.ConnectError(f"no {KEY}")

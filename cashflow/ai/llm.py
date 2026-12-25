@@ -52,7 +52,7 @@ class _Client:
         except LLMError:
             raise
         except Exception as e:  # alamat aneh, jawaban bukan JSON, dsb.
-            raise LLMError(f"LLM request failed: {type(e).__name__}") from None
+            raise LLMError(f"Gagal menghubungi AI: {type(e).__name__}") from None
 
 
 class LLMClient(_Client):
@@ -83,21 +83,21 @@ class LLMClient(_Client):
                 async with httpx.AsyncClient(timeout=TIMEOUT_S) as http:
                     resp = await http.post(self.base_url, json=payload, headers=headers)
         except httpx.HTTPError as e:
-            raise LLMError(f"LLM request failed: {type(e).__name__}") from None
+            raise LLMError(f"Gagal menghubungi AI: {type(e).__name__}") from None
         if resp.status_code != 200:
             try:
                 detail = _error_text(resp.json(), self._api_key)
             except ValueError:
                 detail = ""
-            raise LLMError(f"LLM HTTP {resp.status_code}", detail)
+            raise LLMError(f"AI HTTP {resp.status_code}", detail)
         try:
             data = resp.json()
             text = data["choices"][0]["message"]["content"]
             usage = data.get("usage") or {}
         except (ValueError, KeyError, IndexError, TypeError):
-            raise LLMError("LLM response has unexpected shape") from None
+            raise LLMError("Jawaban server AI tidak sesuai format") from None
         if not isinstance(text, str):
-            raise LLMError("LLM response has no text")
+            raise LLMError("Jawaban AI kosong")
         return LLMResult(text, usage.get("prompt_tokens"), usage.get("completion_tokens"),
                          int((time.monotonic() - t0) * 1000))
 
@@ -125,16 +125,16 @@ class AnthropicClient(_Client):
                     model=model, max_tokens=ANTHROPIC_MAX_TOKENS, system=system,
                     messages=[{"role": "user", "content": content if images else user}])
         except anthropic.APIStatusError as e:
-            raise LLMError(f"LLM HTTP {e.status_code}", _error_text(e.body, self._api_key)) from None
+            raise LLMError(f"AI HTTP {e.status_code}", _error_text(e.body, self._api_key)) from None
         except anthropic.APITimeoutError:
-            raise LLMError("LLM request failed: Timeout") from None
+            raise LLMError("Gagal menghubungi AI: Timeout") from None
         except anthropic.AnthropicError as e:
-            raise LLMError(f"LLM request failed: {type(e).__name__}") from None
+            raise LLMError(f"Gagal menghubungi AI: {type(e).__name__}") from None
         if msg.stop_reason != "end_turn":
-            raise LLMError(f"LLM stopped early: {msg.stop_reason}")
+            raise LLMError(f"Jawaban AI berhenti sebelum selesai: {msg.stop_reason}")
         text = "".join(b.text for b in msg.content if b.type == "text")
         if not text:
-            raise LLMError("LLM response has no text")
+            raise LLMError("Jawaban AI kosong")
         u = msg.usage
         prompt = u.input_tokens + (u.cache_read_input_tokens or 0) + (u.cache_creation_input_tokens or 0)
         return LLMResult(text, prompt, u.output_tokens, int((time.monotonic() - t0) * 1000))

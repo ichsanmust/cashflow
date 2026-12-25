@@ -15,8 +15,9 @@ from PIL import Image, ImageOps
 MAX_BYTES = 10 * 1024 * 1024
 MAX_PIXELS = 50_000_000
 MAX_PAGES = 3
-WIDTH, HEIGHT, OVERLAP = 1000, 1500, 100
-MAX_PARTS = 8
+# 1000x1200 = 1548 token gambar; API Claude mengecilkan gambar yang lebih dari 1568
+WIDTH, HEIGHT, OVERLAP = 1000, 1200, 100
+MAX_PARTS = 10
 MAX_TOTAL = 3 * 1024 * 1024   # base64 +33%; nano-gpt.com menolak permintaan di atas ±4,5 MB
 _QUALITIES = (85, 70, 50)
 _HEIC = {b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1", b"avif"}
@@ -43,6 +44,8 @@ def _open_image(data: bytes) -> Image.Image:
         raise Unsupported("Ukuran gambar ini terlalu besar.")
     try:
         im = ImageOps.exif_transpose(im)
+        if im.mode.startswith("I"):   # hasil scan 16-bit: convert() biasa memotong abu-abu menjadi putih
+            im = im.convert("I").point(lambda v: v * (1 / 257)).convert("L")
         if im.has_transparency_data:
             rgba = im.convert("RGBA")
             im = Image.new("RGB", rgba.size, "white")
@@ -61,6 +64,7 @@ def _pdf_pages(data: bytes) -> list[Image.Image]:
                 raise Unsupported("PDF ini memakai password. Kirim screenshot isinya saja.") from None
             raise Unsupported("PDF ini rusak atau tidak bisa dibuka.") from None
         try:
+            doc.init_forms()   # tanpa ini isian formulir PDF tidak ikut tergambar
             if not 1 <= len(doc) <= MAX_PAGES:
                 raise Unsupported(f"PDF maksimal {MAX_PAGES} halaman.")
             out = []
@@ -97,7 +101,7 @@ def prepare(data: bytes) -> list[bytes]:
         raise Unsupported("File ini lebih dari 10 MB.")
     if data[4:8] == b"ftyp" and data[8:12] in _HEIC:
         raise Unsupported("Format HEIC belum didukung. Di Telegram, kirim sebagai foto, bukan sebagai file.")
-    pages = _pdf_pages(data) if data.startswith(b"%PDF") else [_open_image(data)]
+    pages = _pdf_pages(data) if b"%PDF-" in data[:1024] else [_open_image(data)]
     parts = [part for page in pages for part in _split(page)]
     if len(parts) > MAX_PARTS:
         raise Unsupported(TOO_LONG)
