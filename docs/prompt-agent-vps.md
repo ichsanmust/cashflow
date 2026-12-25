@@ -10,7 +10,7 @@ Repo ini private, jadi kirim panduannya langsung dari Mac (hanya file yang sudah
 git archive --prefix=cashflow-panduan/ HEAD docs database/README.md | ssh <user_ssh>@<IP_VPS> tar -x
 ```
 
-Bila ingin membawa data dari Mac: matikan **Bot aktif** di Setting aplikasi Mac, ambil backup terbaru, lalu kirim ke VPS. Lewati bila ingin mulai dengan database kosong.
+Bila ingin membawa data dari Mac: matikan **Bot aktif** di Setting aplikasi Mac lalu **Simpan**, ambil backup terbaru, lalu kirim ke VPS. Lewati bila ingin mulai dengan database kosong.
 
 ```bash
 .venv/bin/python scripts/db.py backup

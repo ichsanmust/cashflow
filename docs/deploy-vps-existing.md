@@ -59,7 +59,7 @@ done
 
 1. **Jangan mengubah apa pun milik dua app lain** di peta: folder, user, service, database, user database, file `.env`, kunci enkripsi, baris cron, backup, dan blok Caddy mereka. Jangan membaca atau mencetak `.env` atau kredensial mereka. Jangan menghentikan atau me-restart service mereka, dan jangan memperbarui paket untuk mereka.
 2. **Jangan menimpa `/etc/caddy/Caddyfile`.** Backup dulu, lalu hanya **menambahkan atau mengubah blok cashflow**. Selalu `caddy validate` sebelum `reload`. Pakai `reload`, **jangan** `restart`.
-3. **Jangan** `apt upgrade`, **jangan** me-restart atau mengubah konfigurasi MySQL dan Caddy, **jangan** mengubah UFW (port 80/443 sudah terbuka). Pasang hanya paket yang belum ada.
+3. **Jangan** `apt upgrade`, **jangan** me-restart atau mengubah konfigurasi MySQL dan Caddy, **jangan** mengubah UFW (port 80/443 sudah terbuka). Pasang hanya paket yang belum ada, sesudah disimulasikan (Tahap 1); STOP bila ada paket yang akan di-upgrade.
 4. **Rahasia:** password DB dibuat acak dan langsung ditulis ke `.env`; jangan dicetak ke terminal atau ke chat. Password login dashboard diketik pemilik sendiri (Tahap 4). Token Telegram, chat ID, dan API key AI diisi pemilik di halaman Setting. File `data/secret.key` hanya dipindahkan oleh pemilik; jangan dibaca atau dicetak.
 5. Jalankan **Tahap 0** dulu dan laporkan hasilnya ke pemilik. Berhenti dan tanyakan bila ada kondisi "STOP" di Tahap 0.
 6. **Jalankan setiap blok kode sebagai satu perintah** (satu panggilan shell): variabel seperti `DB_PW`, `PW`, dan `IP_VPS` tidak terbawa ke blok berikutnya. Jangan memakai perintah yang tidak pernah selesai (`journalctl -f`, `tail -f`) atau interaktif (`crontab -e`, `nano`).
@@ -107,7 +107,7 @@ Simpan semua hasil health (lokal dan publik) untuk dibandingkan di Tahap 6, sete
 
 - App BTC terpasang tetapi tidak sehat (tidak `active`, atau health lokal atau publik bukan `200`). Memperbaikinya bukan bagian tugas ini.
 - `caddy` atau `mysql` tidak `active`.
-- `python3 --version` < 3.11 (mis. Ubuntu 22.04 bawaan 3.10): usulkan Python 3.12 dari PPA deadsnakes (`sudo add-apt-repository ppa:deadsnakes/ppa && sudo NEEDRESTART_MODE=l apt install -y python3.12 python3.12-venv`), tunggu persetujuan, lalu pakai `python3.12 -m venv .venv` di Tahap 2. Python sistem jangan diganti (app lain memakainya).
+- `python3 --version` < 3.11 (mis. Ubuntu 22.04 bawaan 3.10): usulkan Python 3.12 dari PPA deadsnakes (perintahnya di Tahap 1), tunggu persetujuan, lalu pakai `python3.12 -m venv .venv` di Tahap 2. Python sistem jangan diganti (app lain memakainya).
 - Port **8003** sudah dipakai proses lain → pilih port kosong lain (jangan 8001 atau 8002), lalu pakai port itu di `APP_PORT` (Tahap 2) dan di blok Caddy (Tahap 5).
 - `/etc/caddy/Caddyfile` sudah punya blok `cash.<IP_VPS>.sslip.io`, atau user `cashflow` / folder `/opt/cashflow` / database `cashflow` sudah ada (instalasi sebelumnya): tanyakan apakah dilanjutkan atau dibersihkan dulu.
 - `api.telegram.org` gagal: bot tidak akan jalan. Laporkan ke pemilik.
@@ -119,11 +119,44 @@ Simpan semua hasil health (lokal dan publik) untuk dibandingkan di Tahap 6, sete
 
 ## Tahap 1: User dan Paket
 
-`--no-upgrade` memasang yang belum ada saja, dan `NEEDRESTART_MODE=l` mencegah Ubuntu me-restart service app lain setelah pemasangan paket.
-
 ```bash
 sudo adduser --disabled-password --gecos "" cashflow
-sudo NEEDRESTART_MODE=l apt install -y --no-upgrade git python3-venv python3-pip
+```
+
+`--no-upgrade` hanya melindungi paket yang disebut namanya. Dependensinya (misalnya `python3.x` atau `libpython`, yang dipakai app BTC) masih bisa ikut di-upgrade. Karena itu **simulasikan dulu**; tidak ada yang dipasang:
+
+```bash
+if ! SIM="$(apt-get install -s --no-upgrade git python3-venv python3-pip)"; then echo "STOP: simulasi gagal"
+elif echo "$SIM" | grep -E '^(Inst [^ ]+ \[|Remv )'; then echo "STOP: paket di atas akan di-upgrade atau dihapus"
+else echo "simulasi OK: tidak ada upgrade"; fi
+```
+
+Baris `Inst` yang menampilkan versi terpasang dalam `[...]` berarti upgrade. Bila hasilnya **STOP**, jangan memasang apa pun: tunjukkan daftarnya ke pemilik dan tunggu keputusan.
+
+Hanya bila simulasi OK. `NEEDRESTART_MODE=l` mencegah Ubuntu me-restart service app lain setelah pemasangan; bila `apt-get` bertanya, cocokkan lagi daftarnya dengan simulasi:
+
+```bash
+sudo NEEDRESTART_MODE=l apt-get install --no-upgrade git python3-venv python3-pip
+```
+
+### Python 3.12 (hanya bila Tahap 0 memerlukannya dan pemilik setuju)
+
+```bash
+sudo add-apt-repository -y ppa:deadsnakes/ppa
+```
+
+Simulasikan dulu, dengan aturan STOP yang sama:
+
+```bash
+if ! SIM="$(apt-get install -s --no-upgrade python3.12 python3.12-venv)"; then echo "STOP: simulasi gagal"
+elif echo "$SIM" | grep -E '^(Inst [^ ]+ \[|Remv )'; then echo "STOP: paket di atas akan di-upgrade atau dihapus"
+else echo "simulasi OK: tidak ada upgrade"; fi
+```
+
+Hanya bila simulasi OK:
+
+```bash
+sudo NEEDRESTART_MODE=l apt-get install --no-upgrade python3.12 python3.12-venv
 ```
 
 ---
@@ -134,7 +167,7 @@ Repo ini private. Buat deploy key milik user `cashflow`, lalu pemilik menambahka
 
 ```bash
 sudo -u cashflow install -d -m 700 /home/cashflow/.ssh
-sudo -u cashflow ssh-keygen -t ed25519 -N "" -f /home/cashflow/.ssh/id_ed25519
+sudo test -f /home/cashflow/.ssh/id_ed25519 || sudo -u cashflow ssh-keygen -t ed25519 -N "" -f /home/cashflow/.ssh/id_ed25519
 sudo cat /home/cashflow/.ssh/id_ed25519.pub
 ```
 
@@ -156,6 +189,8 @@ Database, user, dan `.env` dalam satu blok. Password dibuat acak, tidak pernah d
 
 ```bash
 cd /opt/cashflow
+PORT="$(sudo sed -n 's/^APP_PORT=//p' .env 2>/dev/null)"
+PORT="${PORT:-8003}"
 DB_PW="$(openssl rand -hex 16)"
 sudo mysql <<SQL
 CREATE DATABASE IF NOT EXISTS cashflow CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -168,19 +203,19 @@ sudo install -m 600 -o cashflow -g cashflow .env.example .env
 sudo -u cashflow sed -i -f - .env <<SED
 s#^DATABASE_URL=.*#DATABASE_URL=mysql+pymysql://cashflow_user:${DB_PW}@127.0.0.1:3306/cashflow?charset=utf8mb4#
 s#^APP_HOST=.*#APP_HOST=127.0.0.1#
-s#^APP_PORT=.*#APP_PORT=8003#
+s#^APP_PORT=.*#APP_PORT=${PORT}#
 s#^COOKIE_SECURE=.*#COOKIE_SECURE=true#
 SED
 unset DB_PW
 ```
 
-Ganti `APP_PORT=8003` bila Tahap 0 memilih port lain.
+Bila Tahap 0 memilih port lain, ganti `8003` di baris `PORT="${PORT:-8003}"` sebelum menjalankan blok ini. Bila blok ini diulang, port yang sudah tertulis di `.env` dipertahankan. Blok-blok sesudahnya membaca port dari `.env`.
 
 ### Isi database: impor dari Mac, atau mulai kosong
 
 Tanyakan pemilik. **Impor hanya untuk pemasangan pertama ke database kosong**: file dump memuat `DROP TABLE`, jadi mengimpornya ke database yang sudah dipakai menghapus data di VPS.
 
-Di Mac, pemilik **mematikan "Bot aktif" di halaman Setting dulu**, baru membuat backup (`.venv/bin/python scripts/db.py backup`) dan mengirimnya. Dengan begitu bot di VPS tidak langsung berebut pesan dengan Mac:
+Di Mac, pemilik **mematikan "Bot aktif" di halaman Setting lalu menekan Simpan dulu**, baru membuat backup (`.venv/bin/python scripts/db.py backup`) dan mengirimnya. Dengan begitu bot di VPS tidak langsung berebut pesan dengan Mac:
 
 ```bash
 scp "database/init/<waktu>_full.sql.gz" <user_ssh>@<IP_VPS>:cashflow_full.sql.gz
@@ -208,7 +243,7 @@ sudo -u cashflow .venv/bin/python scripts/db.py apply
 
 Setelah impor:
 
-- Akun login sama dengan di Mac (Tahap 4 dilewati). Cek daftar user di Tahap 4: bila ada user tes `dev`, **STOP**; password user itu harus diganti pemilik sebelum aplikasi dibuka ke publik.
+- Akun login sama dengan di Mac (Tahap 4 dilewati). Cek daftar user di Tahap 4: bila ada user tes `dev`, **STOP** dan ganti password-nya dengan perintah di Tahap 4 sebelum aplikasi dibuka ke publik.
 - Token bot dan API key ikut terbawa dalam bentuk terenkripsi, dan baru bisa dibaca bila `data/secret.key` dari Mac juga dipindahkan. Bila tidak dipindahkan, pemilik mengisi keduanya lagi di Setting.
 - Setelah pemilik memastikan datanya benar, hapus `~/cashflow_full.sql.gz` di VPS.
 
@@ -243,7 +278,8 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now cashflow
 sleep 8
 sudo systemctl status cashflow --no-pager | head -n 12
-curl -s http://127.0.0.1:8003/api/health; echo
+PORT="$(sudo sed -n 's/^APP_PORT=//p' /opt/cashflow/.env)"
+curl -s "http://127.0.0.1:${PORT}/api/health"; echo
 ```
 
 Port diambil dari `APP_PORT` di `.env`, jadi file service tidak perlu diubah. Memori service dibatasi 512 MB (`MemoryMax`) supaya tidak mengganggu app lain. Peringatan `belum ada user login` di log normal sampai Tahap 4.
@@ -264,6 +300,14 @@ Agent cukup mengecek user sudah ada:
 cd /opt/cashflow && sudo -u cashflow .venv/bin/python -c "from sqlalchemy import create_engine, text; from cashflow.config import get_env; e=create_engine(get_env().database_url); print([r[0] for r in e.connect().execute(text('select username from users'))])"
 ```
 
+**Bila daftar itu memuat `dev`** (akun tes yang password-nya tertulis di repo, terbawa lewat impor), **STOP**: jangan buka aplikasi ke publik dulu. Pemilik mengganti password-nya sendiri dengan password baru:
+
+```bash
+cd /opt/cashflow && sudo -u cashflow .venv/bin/python -m cashflow.cli set-password --username dev
+```
+
+Perintah dengan `--username admin` tidak menghapus user `dev`: itu hanya membuat atau mengganti akun `admin`, dan `dev` tetap bisa login dengan password lama.
+
 ---
 
 ## Tahap 5: Tambah Blok Caddy (tanpa mengganggu app lain)
@@ -272,6 +316,7 @@ Ganti `203.0.113.10` di baris pertama dengan IP publik VPS. Blok ini berhenti se
 
 ```bash
 IP_VPS=203.0.113.10
+PORT="$(sudo sed -n 's/^APP_PORT=//p' /opt/cashflow/.env)"
 sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak-$(date +%F-%H%M)
 if sudo grep -q "cash.${IP_VPS}.sslip.io" /etc/caddy/Caddyfile; then echo "STOP: blok cashflow sudah ada"; else
 sudo tee -a /etc/caddy/Caddyfile >/dev/null <<CADDY
@@ -282,7 +327,7 @@ cash.${IP_VPS}.sslip.io {
     request_body {
         max_size 5MB
     }
-    reverse_proxy 127.0.0.1:8003
+    reverse_proxy 127.0.0.1:${PORT}
 }
 CADDY
 fi
@@ -308,7 +353,8 @@ Sertifikat subdomain baru bisa butuh beberapa puluh detik: `sudo journalctl -u c
 Ganti `<IP_VPS>`:
 
 ```bash
-curl -s http://127.0.0.1:8003/api/health; echo
+PORT="$(sudo sed -n 's/^APP_PORT=//p' /opt/cashflow/.env)"
+curl -s "http://127.0.0.1:${PORT}/api/health"; echo
 curl -s -o /dev/null -w "cashflow publik: %{http_code}\n" https://cash.<IP_VPS>.sslip.io/login
 sudo journalctl -u cashflow -n 50 --no-pager
 free -h
@@ -330,6 +376,10 @@ Sesudah token dan API key tersimpan, pemilik mem-backup kunci enkripsi (Tahap 8)
 
 ## Tahap 7: Update dari Git
 
+**Sebelum** menjalankan: **cek kesehatan semua app** dari [Peta aplikasi di VPS](#peta-aplikasi-di-vps-saling-melindungi) dan health publik app BTC (Tahap 0), lalu bandingkan dengan Tahap 0. Bila app lain terpasang tetapi tidak sehat, berhenti dan laporkan.
+
+Bila sebelumnya kembali ke versi lama, jalankan dulu `sudo -u cashflow git switch main`.
+
 ```bash
 cd /opt/cashflow
 sudo -u cashflow git status --short        # harus kosong
@@ -340,12 +390,54 @@ sudo -u cashflow .venv/bin/pip install -r requirements.txt
 sudo -u cashflow .venv/bin/python scripts/db.py status
 sudo -u cashflow .venv/bin/python scripts/db.py apply
 sudo systemctl restart cashflow
-sleep 8; curl -s http://127.0.0.1:8003/api/health; echo
+sleep 8
+PORT="$(sudo sed -n 's/^APP_PORT=//p' /opt/cashflow/.env)"
+curl -s "http://127.0.0.1:${PORT}/api/health"; echo
 ```
 
 Jalankan satu per satu dan berhenti bila ada yang gagal. `db.py apply` menjalankan file baru di `database/update/` (lihat [`database/README.md`](../database/README.md)); migrasi yang belum jalan juga otomatis dijalankan saat aplikasi start. Prompt siap pakai untuk agent: [`prompt-agent-vps.md`](prompt-agent-vps.md).
 
-Hanya service `cashflow` yang direstart. Sebelum dan sesudah update, jalankan **cek kesehatan semua app** dari [Peta aplikasi di VPS](#peta-aplikasi-di-vps-saling-melindungi) dan health publik app BTC (Tahap 0); hasil dua app lain harus sama.
+Hanya service `cashflow` yang direstart. **Sesudahnya** ulangi pengecekan yang sama; hasil dua app lain harus sama seperti sebelum update.
+
+---
+
+## Kembali ke versi sebelumnya
+
+Dipakai bila versi baru bermasalah. Hanya atas persetujuan pemilik; hanya cashflow yang disentuh. `<versi_lama>` adalah hasil `git rev-parse --short HEAD` yang dicatat sebelum update. Cek kesehatan app lain sebelum dan sesudahnya, seperti saat update.
+
+1. Periksa apakah database ikut berubah di versi baru:
+
+```bash
+cd /opt/cashflow
+sudo -u cashflow git status --short        # harus kosong
+sudo -u cashflow git diff --stat <versi_lama> HEAD -- migrations database/update
+sudo -u cashflow git ls-tree --name-only <versi_lama> migrations/versions/
+```
+
+2. **Hanya bila `migrations/` berubah:** kode lama menolak start di database yang lebih baru, jadi migrasinya diturunkan **dulu, selagi kode baru masih terpasang**. `<revisi_lama>` adalah angka depan file migrasi terakhir di versi lama (misalnya `0003`). Downgrade bisa **menghapus kolom atau tabel beserta isinya**: minta persetujuan pemilik.
+
+```bash
+cd /opt/cashflow
+sudo -u cashflow .venv/bin/python scripts/db.py backup --full-only --out data/backups
+sudo systemctl stop cashflow
+sudo -u cashflow .venv/bin/python -m alembic downgrade <revisi_lama>
+```
+
+Perubahan data dari `database/update/` tidak ikut dibatalkan; bila perlu, pulihkan dari backup sebelum update.
+
+3. Pindah ke versi lama:
+
+```bash
+cd /opt/cashflow
+sudo -u cashflow git switch --detach <versi_lama>
+sudo -u cashflow .venv/bin/pip install -r requirements.txt
+sudo systemctl restart cashflow
+sleep 8
+PORT="$(sudo sed -n 's/^APP_PORT=//p' /opt/cashflow/.env)"
+curl -s "http://127.0.0.1:${PORT}/api/health"; echo
+```
+
+Sebelum update berikutnya, kembali ke branch utama dengan `sudo -u cashflow git switch main`.
 
 ---
 
@@ -368,6 +460,12 @@ sudo crontab -l
 
 Jam 04:00 (sesudah backup app BTC), simpan 14 hari. Bandingkan `crontab -l`: baris milik app lain harus sama persis seperti sebelumnya.
 
+Uji sekali. Hasilnya harus satu file yang tidak kosong:
+
+```bash
+sudo bash -o pipefail -c 'umask 077; mysqldump --defaults-extra-file=/root/.cashflow-backup.cnf --single-transaction --no-tablespaces cashflow | gzip > /opt/backups/cashflow/uji.sql.gz' && sudo ls -lh /opt/backups/cashflow/uji.sql.gz
+```
+
 **Kunci enkripsi dibackup terpisah dari dump database** (pemilik sendiri). `data/secret.key` baru ada setelah token atau API key pertama kali disimpan. Salin ke luar VPS, ke tempat yang berbeda dari backup database. Di VPS:
 
 ```bash
@@ -386,6 +484,8 @@ Lalu hapus salinan sementaranya di VPS: `rm ~/cashflow-secret.key`. Tanpa kunci 
 
 ## Rollback (melepas Cashflow tanpa menyentuh app lain)
 
+**Sebelum** menjalankan: **cek kesehatan semua app** dari [Peta aplikasi di VPS](#peta-aplikasi-di-vps-saling-melindungi) dan health publik app BTC (Tahap 0), lalu bandingkan dengan Tahap 0. Bila app lain terpasang tetapi tidak sehat, berhenti dan laporkan.
+
 ```bash
 sudo systemctl disable --now cashflow
 sudo rm /etc/systemd/system/cashflow.service && sudo systemctl daemon-reload
@@ -397,7 +497,7 @@ Bila backup harian dipasang, hapus baris cron cashflow saja: `( sudo crontab -l 
 
 Menghapus database `cashflow`, user `cashflow_user`, folder `/opt/cashflow`, `/opt/backups/cashflow`, atau user Linux `cashflow` bersifat permanen: **hanya atas perintah eksplisit pemilik**.
 
-Sebelum dan sesudah rollback, jalankan **cek kesehatan semua app** dari [Peta aplikasi di VPS](#peta-aplikasi-di-vps-saling-melindungi) dan health publik app BTC (Tahap 0).
+**Sesudahnya** ulangi pengecekan yang sama; hasil dua app lain harus sama seperti sebelum rollback.
 
 ---
 

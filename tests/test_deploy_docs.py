@@ -1,5 +1,6 @@
 """Dokumen dan file deploy: cashflow terisolasi, dua app lain di VPS tidak pernah diganggu."""
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -91,4 +92,109 @@ def test_vps_install(doc):
 @pytest.mark.parametrize("path", ["deploy/Caddyfile.example", "docs/deploy-vps-existing.md"])
 def test_caddy_block(path):
     block = read(path).split(".sslip.io {\n")[-1].split("\n}")[0]
-    assert "max_size 5MB" in block and "reverse_proxy 127.0.0.1:8003" in block
+    assert "max_size 5MB" in block and re.search(r"reverse_proxy 127\.0\.0\.1:(8003|\$\{PORT\})\n", block + "\n")
+
+
+def bash_blocks(text: str) -> list[str]:
+    return re.findall(r"^ *```bash\n(.*?)^ *```", text, re.M | re.S)
+
+
+def section(path: str, heading: str) -> str:
+    return re.search(rf"^## {re.escape(heading)}.*?(?=^## |\Z)", read(path), re.M | re.S)[0]
+
+
+def test_readme_does_not_create_dev_user_with_the_real_one():
+    for block in bash_blocks(read("README.md")):
+        assert not ("set-password" in block and "seed_dev.py" in block)
+
+
+@pytest.mark.parametrize("doc", VPS_DOCS)
+def test_imported_dev_user_gets_a_new_password(doc):
+    t = read(doc)
+    assert "cashflow.cli set-password --username dev" in t
+    assert "`--username admin` tidak menghapus user `dev`" in t
+
+
+# apt-get dan sudo tiruan; blok simulasi dari dokumen dijalankan apa adanya
+@pytest.mark.parametrize("output,stop", [
+    ("Inst python3-venv (3.10.6 Ubuntu [amd64])", False),
+    ("Inst libpython3.10 [3.10.12-1] (3.10.12-2 Ubuntu [amd64])", True),
+    ("Remv mysql-client [8.0]", True),
+])
+def test_package_simulation_stops_on_upgrade(output, stop):
+    blocks = [b for b in bash_blocks(read("docs/deploy-vps-existing.md")) if "apt-get install -s" in b]
+    assert len(blocks) == 2   # paket biasa dan Python 3.12
+    for block in blocks:
+        assert not re.search(r"apt(-get)? install -y", block)   # simulasi dan pemasangan tidak satu blok
+        out = subprocess.run(["bash", "-c", f"apt-get() {{ echo '{output}'; }}\n{block}"],
+                             capture_output=True, text=True).stdout
+        assert ("STOP" in out) is stop
+    assert "add-apt-repository -y " in read("docs/deploy-vps-existing.md")
+
+
+DEFAULT_CADDY = ":80 {\n\troot * /usr/share/caddy\n\tfile_server\n}\n"
+OUR_CADDY = "# lama\ncash.198.51.100.7.sslip.io {\n    encode gzip\n    request_body {\n        max_size 5MB\n    }\n" \
+            "    reverse_proxy 127.0.0.1:8003\n}\n"
+OTHER = "btc.198.51.100.7.sslip.io {\n    reverse_proxy 127.0.0.1:8001\n}\n"
+
+
+@pytest.mark.parametrize("current,written", [
+    (None, True), (DEFAULT_CADDY, True), (OUR_CADDY, True),
+    (OTHER, False), (OUR_CADDY + OTHER, False), (DEFAULT_CADDY + OTHER, False),
+    ("contoh.com {\n    reverse_proxy 127.0.0.1:9000\n}\n", False),
+])
+def test_new_vps_never_overwrites_other_sites(tmp_path, current, written):
+    block, = [b for b in bash_blocks(read("docs/deploy-vps.md")) if "Caddyfile.example" in b]
+    caddyfile = tmp_path / "Caddyfile"
+    if current is not None:
+        caddyfile.write_text(current)
+    example = tmp_path / "example"   # path repo mengandung spasi, path di VPS tidak
+    example.write_text(read("deploy/Caddyfile.example"))
+    block = block.replace("/etc/caddy/Caddyfile", str(caddyfile))
+    block = block.replace("/opt/cashflow/deploy/Caddyfile.example", str(example))
+    default = tmp_path / "default"
+    default.write_text(DEFAULT_CADDY)
+    stubs = f"""sudo() {{ "$@"; }}
+caddy() {{ :; }}
+systemctl() {{ :; }}
+md5sum() {{ python3 -c 'import hashlib,sys; print(hashlib.md5(open(sys.argv[1],"rb").read()).hexdigest(), " x")' "$1"; }}
+dpkg-query() {{ echo " {caddyfile} $(md5sum {default} | cut -d' ' -f1)"; }}
+"""
+    out = subprocess.run(["bash", "-c", stubs + block], capture_output=True, text=True).stdout
+    if written:
+        assert "cash.203.0.113.10.sslip.io {" in caddyfile.read_text() and "STOP" not in out
+        assert [b.read_text() for b in tmp_path.glob("Caddyfile.bak-*")] == ([current] if current else [])
+    else:
+        assert caddyfile.read_text() == current and "STOP" in out
+
+
+@pytest.mark.parametrize("doc,heading,command", [
+    ("docs/deploy-vps-existing.md", "Tahap 7: Update dari Git", "git pull --ff-only"),
+    ("docs/deploy-vps-existing.md", "Rollback", "systemctl disable --now cashflow"),
+    ("docs/deploy-vps.md", "Tahap 8: Update dari Git", "git pull --ff-only"),
+])
+def test_other_apps_checked_before_commands(doc, heading, command):
+    t = section(doc, heading)
+    assert "cek kesehatan semua app" in t[:t.index(command)]
+
+
+def test_existing_vps_follows_chosen_port():
+    t = read("docs/deploy-vps-existing.md")
+    for block in bash_blocks(t):
+        if "/api/health" in block and "for s in" not in block and "<ALAMAT_BOT>" not in block:
+            assert "127.0.0.1:8003" not in block and "APP_PORT" in block
+    assert 'PORT="${PORT:-8003}"' in t and "APP_PORT=${PORT}" in t
+
+
+@pytest.mark.parametrize("doc", VPS_DOCS)
+def test_rerun_keeps_deploy_key_and_rollback_is_documented(doc):
+    t = read(doc)
+    assert "test -f /home/cashflow/.ssh/id_ed25519 ||" in t
+    back = section(doc, "Kembali ke versi sebelumnya")
+    for part in ("git switch --detach", "alembic downgrade", "git switch main"):
+        assert part in back
+    assert back.index("alembic downgrade") < back.index("git switch --detach")
+
+
+def test_existing_vps_backup_is_tested_once():
+    assert any("uji.sql.gz" in b for b in bash_blocks(read("docs/deploy-vps-existing.md")))

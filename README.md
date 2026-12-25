@@ -29,12 +29,23 @@ scripts/local.sh env
 # 3. Database MySQL dan migrasi (meminta password root MySQL)
 scripts/local.sh db
 
-# 4. Akun login: pilih salah satu
-.venv/bin/python -m cashflow.cli set-password --username admin
-#   atau akun tes lokal (lihat scripts/seed_dev.py)
-.venv/bin/python scripts/seed_dev.py
+```
 
-# 5. Jalankan
+4. Buat akun login. Pilih **satu** saja. Akun sendiri:
+
+```bash
+.venv/bin/python -m cashflow.cli set-password --username admin
+```
+
+Atau akun tes `dev`, hanya untuk coba-coba di Mac (password-nya tertulis di `scripts/seed_dev.py`, jadi jangan sampai terbawa ke VPS):
+
+```bash
+.venv/bin/python scripts/seed_dev.py
+```
+
+5. Jalankan:
+
+```bash
 .venv/bin/python -m cashflow
 ```
 

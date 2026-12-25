@@ -29,7 +29,7 @@ git log --oneline -- cashflow/auth.py
 
 ### Fitur
 
-- `47b4319..dd31e89` Versi pertama: struk, bukti transfer, atau slip gaji yang di-share ke bot Telegram (atau diketik) menjadi kartu yang baru tersimpan setelah ditekan Simpan; halaman Resume dan Transaksi di web; setting dengan token dan API key terenkripsi; impor CSV data lama. Detail: [specs/2026-12-25-cashflow-design.md](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: belum
+- `47b4319..3c03ece` Versi pertama: struk, bukti transfer, atau slip gaji yang di-share ke bot Telegram (atau diketik) menjadi kartu yang baru tersimpan setelah ditekan Simpan; halaman Resume, Transaksi, dan Setting di web; setting dengan token dan API key terenkripsi; impor CSV data lama. Detail: [specs/2026-12-25-cashflow-design.md](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: belum
 - `47b4319` Kerangka app Cashflow: login satu pengguna, halaman awal di port 8003, `/api/health`, migrasi database, dan skrip lokal. Detail: [specs/2026-12-25-cashflow-design.md](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: belum
 
 ### Dokumen

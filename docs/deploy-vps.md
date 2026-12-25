@@ -100,7 +100,7 @@ Repo ini private. Buat deploy key milik user `cashflow`, lalu pemilik menambahka
 
 ```bash
 sudo -u cashflow install -d -m 700 /home/cashflow/.ssh
-sudo -u cashflow ssh-keygen -t ed25519 -N "" -f /home/cashflow/.ssh/id_ed25519
+sudo test -f /home/cashflow/.ssh/id_ed25519 || sudo -u cashflow ssh-keygen -t ed25519 -N "" -f /home/cashflow/.ssh/id_ed25519
 sudo cat /home/cashflow/.ssh/id_ed25519.pub
 ```
 
@@ -144,7 +144,7 @@ unset DB_PW
 
 Tanyakan pemilik. **Impor hanya untuk pemasangan pertama ke database kosong**: file dump memuat `DROP TABLE`, jadi mengimpornya ke database yang sudah dipakai menghapus data di VPS.
 
-Di Mac, pemilik **mematikan "Bot aktif" di halaman Setting dulu**, baru membuat backup (`.venv/bin/python scripts/db.py backup`) dan mengirimnya:
+Di Mac, pemilik **mematikan "Bot aktif" di halaman Setting lalu menekan Simpan dulu**, baru membuat backup (`.venv/bin/python scripts/db.py backup`) dan mengirimnya:
 
 ```bash
 scp "database/init/<waktu>_full.sql.gz" <user_ssh>@<IP_VPS>:cashflow_full.sql.gz
@@ -170,7 +170,7 @@ sudo -u cashflow .venv/bin/python -m alembic upgrade head
 sudo -u cashflow .venv/bin/python scripts/db.py apply
 ```
 
-Setelah impor: akun login sama dengan di Mac (tahap Akun Login dilewati). Bila ada user tes `dev` (cek di Tahap 3), **STOP**: pemilik harus mengganti passwordnya sebelum aplikasi dibuka ke publik. Token bot dan API key terenkripsi, dan baru terbaca bila `data/secret.key` dari Mac juga dipindahkan; bila tidak, isi ulang di Setting. Setelah pemilik memastikan datanya benar, hapus `~/cashflow_full.sql.gz` di VPS.
+Setelah impor: akun login sama dengan di Mac (tahap Akun Login dilewati). Cek daftar user di Tahap 3: bila ada user tes `dev`, **STOP** dan ganti password-nya dengan perintah di Tahap 3 sebelum aplikasi dibuka ke publik. Token bot dan API key terenkripsi, dan baru terbaca bila `data/secret.key` dari Mac juga dipindahkan; bila tidak, isi ulang di Setting. Setelah pemilik memastikan datanya benar, hapus `~/cashflow_full.sql.gz` di VPS.
 
 Memindahkan kunci enkripsi (opsional, **pemilik sendiri**). Di Mac:
 
@@ -209,6 +209,14 @@ Agent cukup mengecek user sudah ada:
 cd /opt/cashflow && sudo -u cashflow .venv/bin/python -c "from sqlalchemy import create_engine, text; from cashflow.config import get_env; e=create_engine(get_env().database_url); print([r[0] for r in e.connect().execute(text('select username from users'))])"
 ```
 
+**Bila daftar itu memuat `dev`** (akun tes yang password-nya tertulis di repo, terbawa lewat impor), **STOP**: jangan buka aplikasi ke publik dulu. Pemilik mengganti password-nya sendiri dengan password baru:
+
+```bash
+cd /opt/cashflow && sudo -u cashflow .venv/bin/python -m cashflow.cli set-password --username dev
+```
+
+Perintah dengan `--username admin` tidak menghapus user `dev`: itu hanya membuat atau mengganti akun `admin`, dan `dev` tetap bisa login dengan password lama.
+
 ---
 
 ## Tahap 4: Service systemd
@@ -239,13 +247,24 @@ curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo 
 sudo apt update && sudo apt install -y caddy
 ```
 
-Pasang Caddyfile dengan IP publik VPS yang sudah dikonfirmasi pemilik (ganti `203.0.113.10` di baris pertama):
+Pasang Caddyfile dengan IP publik VPS yang sudah dikonfirmasi pemilik (ganti `203.0.113.10` di baris pertama). Blok ini hanya menulis bila Caddyfile belum ada, masih bawaan paket, atau isinya hanya blok cashflow; selain itu **STOP**, karena menimpanya menghapus situs app lain:
 
 ```bash
 IP_VPS=203.0.113.10
-sed "s/203.0.113.10/$IP_VPS/" /opt/cashflow/deploy/Caddyfile.example | sudo tee /etc/caddy/Caddyfile >/dev/null
-sudo cat /etc/caddy/Caddyfile
-sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl enable --now caddy && sudo systemctl reload caddy
+BARU=/opt/cashflow/deploy/Caddyfile.example
+isi() { grep -vE '^[[:space:]]*(#|$)' "$1" | sed -E 's/^cash\.[^ ,]+ \{$/SITUS {/'; }
+BAWAAN="$(dpkg-query -W -f='${Conffiles}\n' caddy | awk '$1 == "/etc/caddy/Caddyfile" {print $2}')"
+if [ ! -s "$BARU" ]; then
+  echo "STOP: $BARU tidak ada; Caddyfile tidak diubah"
+elif [ -s /etc/caddy/Caddyfile ] && [ "$(md5sum /etc/caddy/Caddyfile | cut -d' ' -f1)" != "$BAWAAN" ] \
+   && [ "$(isi /etc/caddy/Caddyfile)" != "$(isi "$BARU")" ]; then
+  echo "STOP: Caddyfile berisi konfigurasi lain; tidak diubah. Pakai deploy-vps-existing.md"
+else
+  { [ ! -f /etc/caddy/Caddyfile ] || sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak-$(date +%F-%H%M); } &&
+  sed "s/203.0.113.10/$IP_VPS/" "$BARU" | sudo tee /etc/caddy/Caddyfile >/dev/null &&
+  sudo cat /etc/caddy/Caddyfile &&
+  sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl enable --now caddy && sudo systemctl reload caddy
+fi
 ```
 
 Isi blok di `/etc/caddy/Caddyfile`:
@@ -309,6 +328,10 @@ Backup jam 04:00, simpan 14 hari. `pipefail` membuat dump yang gagal berhenti se
 
 ## Tahap 8: Update dari Git
 
+**Bila VPS ini sekarang juga menjalankan app lain:** sebelum menjalankan, lakukan **cek kesehatan semua app** dari [Peta aplikasi di VPS](deploy-vps-existing.md#peta-aplikasi-di-vps-saling-melindungi) dan catat hasilnya; bila app lain terpasang tetapi tidak sehat, berhenti dan laporkan. Sesudahnya ulangi; hasilnya harus sama.
+
+Bila sebelumnya kembali ke versi lama, jalankan dulu `sudo -u cashflow git switch main`.
+
 ```bash
 cd /opt/cashflow
 sudo -u cashflow git status --short        # harus kosong
@@ -323,6 +346,45 @@ sleep 8; curl -s http://127.0.0.1:8003/api/health; echo
 ```
 
 Jalankan satu per satu dan berhenti bila ada yang gagal. `db.py apply` menjalankan file baru di `database/update/` (lihat [`database/README.md`](../database/README.md)); migrasi yang belum jalan juga otomatis dijalankan saat aplikasi start. Prompt siap pakai untuk agent: [`prompt-agent-vps.md`](prompt-agent-vps.md).
+
+---
+
+## Kembali ke versi sebelumnya
+
+Dipakai bila versi baru bermasalah. Hanya atas persetujuan pemilik; hanya cashflow yang disentuh. `<versi_lama>` adalah hasil `git rev-parse --short HEAD` yang dicatat sebelum update. Cek kesehatan app lain sebelum dan sesudahnya, seperti saat update.
+
+1. Periksa apakah database ikut berubah di versi baru:
+
+```bash
+cd /opt/cashflow
+sudo -u cashflow git status --short        # harus kosong
+sudo -u cashflow git diff --stat <versi_lama> HEAD -- migrations database/update
+sudo -u cashflow git ls-tree --name-only <versi_lama> migrations/versions/
+```
+
+2. **Hanya bila `migrations/` berubah:** kode lama menolak start di database yang lebih baru, jadi migrasinya diturunkan **dulu, selagi kode baru masih terpasang**. `<revisi_lama>` adalah angka depan file migrasi terakhir di versi lama (misalnya `0003`). Downgrade bisa **menghapus kolom atau tabel beserta isinya**: minta persetujuan pemilik.
+
+```bash
+cd /opt/cashflow
+sudo -u cashflow .venv/bin/python scripts/db.py backup --full-only --out data/backups
+sudo systemctl stop cashflow
+sudo -u cashflow .venv/bin/python -m alembic downgrade <revisi_lama>
+```
+
+Perubahan data dari `database/update/` tidak ikut dibatalkan; bila perlu, pulihkan dari backup sebelum update.
+
+3. Pindah ke versi lama:
+
+```bash
+cd /opt/cashflow
+sudo -u cashflow git switch --detach <versi_lama>
+sudo -u cashflow .venv/bin/pip install -r requirements.txt
+sudo systemctl restart cashflow
+sleep 8
+curl -s http://127.0.0.1:8003/api/health; echo
+```
+
+Sebelum update berikutnya, kembali ke branch utama dengan `sudo -u cashflow git switch main`.
 
 ---
 
