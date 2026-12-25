@@ -1,18 +1,23 @@
 // Setting: Telegram, koneksi AI, impor CSV, dan ganti password.
 // Token, chat ID, dan API key tidak pernah dikirim server: kolomnya selalu kosong, kosong = tidak diubah.
+import { infoIcon } from "/static/info.js";
 import { formatRp } from "/static/money.js";
 import { api, busy, el, errorText, initShell, loadError, MONTHS } from "/static/shell.js";
 
 const $ = (id) => document.getElementById(id);
 const view = { saved: null };
-
-const forms = { telegram: $("telegram-form"), ai: $("ai-form") };
-const SECRETS = {
-  telegram_bot_token: { name: "Token", empty: "Belum ada token.", title: "Hapus token?" },
-  telegram_chat_id: { name: "Chat ID", empty: "Belum ada chat ID.", title: "Hapus chat ID?" },
-  ai_api_key: { name: "API key", empty: "Belum ada API key.", title: "Hapus API key?" },
+const form = $("settings-form");
+const SECRETS = { telegram_bot_token: "Token", telegram_chat_id: "Chat ID" };
+const INFO = {
+  "tg-enabled": ["Bot aktif", "Saklar untuk membaca pesan Telegram. Kalau dimatikan, bot tidak membalas dan struk yang Anda kirim menunggu sampai bot dinyalakan lagi. Halaman web tetap jalan."],
+  "tg-token": ["Token bot Telegram", "Kunci bot Telegram Anda. Didapat dari @BotFather, bentuknya angka:huruf. Setelah disimpan, nilainya tidak ditampilkan lagi."],
+  "clear-token": ["Hapus token tersimpan", "Aktifkan lalu tekan Simpan untuk menghapus token yang tersimpan. Bot berhenti sampai token diisi lagi."],
+  "tg-chat": ["Chat ID Telegram", "Nomor chat pribadi Anda. Bot hanya melayani chat ini. Kirim /start ke bot untuk melihat nomornya."],
+  "clear-chat": ["Hapus chat ID tersimpan", "Aktifkan lalu tekan Simpan untuk menghapus chat ID yang tersimpan. Bot hanya membalas /start sampai diisi lagi."],
+  "pw-old": ["Password lama", "Password yang sekarang dipakai untuk login ke halaman ini."],
+  "pw-new": ["Password baru", "Password login yang baru, minimal 10 karakter. Setelah diganti, perangkat lain yang sedang login otomatis keluar."],
+  "pw-confirm": ["Ulangi password baru", "Ketik ulang password baru untuk memastikan tidak salah ketik."],
 };
-const URL_EXAMPLES = { openai: "https://nano-gpt.com/api/v1", anthropic: "https://api.anthropic.com" };
 const BOT_STATES = {
   off: ["Mati", "muted"], connecting: ["Menghubungkan…", ""], ok: ["Tersambung", "up"],
   bad_token: ["Token salah", "down"], conflict: ["Token dipakai app lain", "down"], error: ["Gangguan", "down"],
@@ -39,93 +44,24 @@ function say(node, text, isError = false) {
   node.textContent = text;
 }
 
-// ---- setting ------------------------------------------------------------------------------
-/** Petunjuk dan tombol hapus kolom rahasia; isi kolom lain tidak disentuh. */
-function paintSecrets() {
-  const s = view.saved;
-  for (const [key, secret] of Object.entries(SECRETS)) {
-    const set = s[`${key}_set`], broken = s[`${key}_unreadable`];
-    const hint = document.querySelector(`[data-hint="${key}"]`);
-    const tail = s[`${key}_hint`];
-    hint.textContent = broken
-      ? `${secret.name} yang tersimpan tidak bisa dibaca lagi. Isi ulang.`
-      : set ? `tersimpan${tail ? ` ${tail}` : ""} · kosongkan kalau tidak diubah` : secret.empty;
-    hint.classList.toggle("down", !!broken);
-    document.querySelector(`[data-clear="${key}"]`).hidden = !(set || broken);
+const labelRow = (id, label, info) =>
+  el("div", { class: "label-row" }, el("label", { for: id, text: label }), infoIcon(label, info));
+
+function addInfo() {
+  for (const [id, [label, text]] of Object.entries(INFO)) {
+    const old = document.querySelector(`label[for="${id}"]`);
+    if (old.classList.contains("check")) old.append(infoIcon(label, text));
+    else old.replaceWith(labelRow(id, label, text));
   }
 }
 
-function paintKind() {
-  const kind = forms.ai.elements.ai_kind.value;
-  forms.ai.elements.ai_base_url.placeholder = URL_EXAMPLES[kind];
-  $("ai-url-hint").textContent = `Contoh: ${URL_EXAMPLES[kind]}. Setelah disimpan, alamat bisa tampil lebih lengkap.`;
-  $("ai-kind-hint").hidden = !view.saved || kind === view.saved.ai_kind;
-}
-
-/** Mengisi satu form dari yang tersimpan, supaya ketikan di form lain tidak hilang. */
-function fill(name) {
-  const s = view.saved, f = forms[name].elements;
-  if (name === "telegram") {
-    f.telegram_bot_token.value = "";
-    f.telegram_chat_id.value = "";
-    f.bot_enabled.checked = s.bot_enabled;
-  } else {
-    f.ai_kind.value = s.ai_kind;
-    f.ai_base_url.value = s.ai_base_url;
-    f.ai_model.value = s.ai_model;
-    f.ai_api_key.value = "";
-    paintKind();
-  }
-}
-
-/** Yang berbeda dari yang tersimpan; objek kosong berarti tidak ada perubahan. */
-function changesIn(name) {
-  const s = view.saved, f = forms[name].elements, out = {};
-  if (name === "telegram") {
-    for (const key of ["telegram_bot_token", "telegram_chat_id"]) {
-      if (f[key].value.trim()) out[key] = f[key].value.trim();
-    }
-    if (f.bot_enabled.checked !== s.bot_enabled) out.bot_enabled = f.bot_enabled.checked;
-  } else {
-    const kind = f.ai_kind.value, url = f.ai_base_url.value.trim(), key = f.ai_api_key.value.trim();
-    if (kind !== s.ai_kind) out.ai_kind = kind;
-    // key baru dan tipe baru selalu disertai alamatnya: server menolak key lama untuk alamat lain
-    if (url !== s.ai_base_url || kind !== s.ai_kind || key) out.ai_base_url = url;
-    if (f.ai_model.value.trim() !== s.ai_model) out.ai_model = f.ai_model.value.trim();
-    if (key) out.ai_api_key = key;
-  }
-  return out;
-}
-
-async function save(ev, name) {
-  ev.preventDefault();
-  if (!view.saved) return;
-  const form = forms[name];
-  const msg = $(`${name}-msg`);
-  clearErrors(form);
-  say(msg, "");
-  const changes = changesIn(name);
-  if (!Object.keys(changes).length) return say(msg, "Tidak ada perubahan.");
-  await busy(form.querySelector('button[type="submit"]'), "Menyimpan…", async () => {
-    try {
-      view.saved = await api("/api/settings", { body: changes });
-      fill(name);
-      paintSecrets();
-      clearTest(name);
-      say(msg, "Tersimpan.");
-      if (name === "telegram") refreshStatus();
-    } catch (e) {
-      if (!(e.status === 422 && showFieldError(form, e.message))) say(msg, `Gagal menyimpan: ${errorText(e)}`, true);
-    }
-  });
-}
-
-function confirmDialog(title, message, onConfirm) {
+function confirmDialog({ title, message, label, busyLabel, danger, onConfirm }) {
   const err = el("p", { class: "error", role: "alert" });
   const cancel = el("button", { class: "btn", type: "button", text: "Batal", onclick: () => box.close() });
-  const ok = el("button", { class: "btn danger", type: "button", text: "Hapus", onclick: () =>
-    busy(ok, "Menghapus…", async () => {
+  const ok = el("button", { class: `btn ${danger ? "danger" : "primary"}`, type: "button", text: label, onclick: () =>
+    busy(ok, busyLabel, async () => {
       cancel.disabled = true;
+      err.textContent = "";
       try {
         await onConfirm();
         box.close();
@@ -135,73 +71,263 @@ function confirmDialog(title, message, onConfirm) {
         cancel.disabled = false;
       }
     }) });
-  const box = el("dialog", { class: "modal confirm-modal", "aria-label": title },
+  const box = openDialog("confirm-modal", title, [
     el("div", { class: "modal-body" },
       el("h4", { class: "modal-title", text: title }),
       el("p", { class: "modal-text", text: message }),
       err),
-    el("div", { class: "modal-actions" }, cancel, ok));
+    el("div", { class: "modal-actions" }, cancel, ok)]);
+  cancel.focus();
+}
+
+function openDialog(cls, label, content) {
+  const box = el("dialog", { class: `modal ${cls}`, "aria-label": label }, content);
+  // jangan ditutup (Esc) selagi menunggu server
   box.addEventListener("cancel", (ev) => { if (box.querySelector(".is-busy")) ev.preventDefault(); });
   box.addEventListener("close", () => { box.remove(); document.body.classList.remove("modal-open"); });
   document.body.append(box);
   document.body.classList.add("modal-open");
   box.showModal();
-  cancel.focus();
+  return box;
 }
 
-function clearSecret(btn) {
-  const key = btn.dataset.clear;
-  const form = btn.closest("form");
-  const name = form === forms.ai ? "ai" : "telegram";
-  confirmDialog(SECRETS[key].title, `${SECRETS[key].name} yang tersimpan akan dihapus. Untuk memakainya lagi harus diisi ulang.`,
-    async () => {
-      view.saved = await api("/api/settings", { body: { [key]: "" } });
-      clearErrors(form);
-      form.elements[key].value = "";
-      paintSecrets();
-      clearTest(name);
-      say($(`${name}-msg`), `${SECRETS[key].name} dihapus.`);
-      if (name === "telegram") refreshStatus();
-    });
+// ---- setting ------------------------------------------------------------------------------
+/** Kolom rahasia: petunjuk di dalam kolom, dan toggle hapus bila ada yang tersimpan. Baru dihapus saat Simpan. */
+function paintSecret(key) {
+  const s = view.saved, input = form.elements[key], clear = form.elements[`clear_${key}`];
+  const set = s[`${key}_set`], broken = s[`${key}_unreadable`], tail = s[`${key}_hint`];
+  if (clear.checked) input.value = "";
+  input.disabled = clear.checked;
+  input.placeholder = clear.checked ? "akan dihapus saat Simpan"
+    : broken ? "tidak bisa dibaca lagi · isi ulang"
+    : set ? `tersimpan${tail ? ` ${tail}` : ""} · isi untuk mengganti` : "belum diisi";
+  clear.closest("label").hidden = !(set || broken);
+}
+
+function fill() {
+  const s = view.saved;
+  form.elements.bot_enabled.checked = s.bot_enabled;
+  for (const key of Object.keys(SECRETS)) {
+    form.elements[key].value = "";
+    form.elements[`clear_${key}`].checked = false;
+    paintSecret(key);
+  }
+  const broken = Object.keys(SECRETS).some((key) => s[`${key}_unreadable`]);
+  const missing = Object.keys(SECRETS).filter((key) => !s[`${key}_set`]).map((key) => SECRETS[key].toLowerCase());
+  $("telegram-sum").textContent = broken ? "token perlu diisi ulang"
+    : missing.length ? `${missing.join(" dan ").replace("chat id", "chat ID")} belum diisi` : "terisi";
+}
+
+/** Yang berbeda dari yang tersimpan; objek kosong berarti tidak ada perubahan. */
+function changes() {
+  const f = form.elements, out = {};
+  for (const key of Object.keys(SECRETS)) {
+    if (f[`clear_${key}`].checked) out[key] = "";
+    else if (f[key].value.trim()) out[key] = f[key].value.trim();
+  }
+  if (f.bot_enabled.checked !== view.saved.bot_enabled) out.bot_enabled = f.bot_enabled.checked;
+  return out;
+}
+
+async function save(ev) {
+  ev.preventDefault();
+  if (!view.saved) return;
+  const msg = $("settings-msg");
+  clearErrors(form);
+  say(msg, "");
+  const body = changes();
+  if (!Object.keys(body).length) return say(msg, "Tidak ada perubahan.");
+  await busy($("settings-save"), "Menyimpan…", async () => {
+    try {
+      view.saved = await api("/api/settings", { body });
+      fill();
+      say($("test-telegram-msg"), "");   // hasil tes lama tidak berlaku lagi
+      say(msg, "Tersimpan.");
+      refreshStatus();
+    } catch (e) {
+      const known = e.status === 422 && errorSlot(form, e.message.split(": ")[0]);
+      if (known) known.closest("details")?.setAttribute("open", "");   // kolom di grup terlipat tidak terlihat
+      if (!(known && showFieldError(form, e.message))) say(msg, `Gagal menyimpan: ${errorText(e)}`, true);
+    }
+  });
 }
 
 async function loadSettings() {
   try {
     view.saved = await api("/api/settings");
+    fill();
+    $("settings-save").disabled = $("test-telegram").disabled = false;
+    await loadAi();
+    $("load-box").replaceChildren();
   } catch (e) {
     loadError($("load-box"), e, loadSettings);
-    return;
   }
-  $("load-box").replaceChildren();
-  for (const name of Object.keys(forms)) {
-    fill(name);
-    forms[name].querySelector('button[type="submit"]').disabled = false;
-  }
-  paintSecrets();
-  $("test-telegram").disabled = false;
-  $("test-ai").disabled = false;
 }
 
-// ---- tes koneksi ----------------------------------------------------------------------------
-/** Hasil tes lama tidak berlaku lagi setelah isinya diganti. */
-function clearTest(name) {
-  const msg = $(`test-${name}-msg`);
-  if (msg) say(msg, "");
-}
-
-async function test(name, label) {
-  const msg = $(`test-${name}-msg`);
+async function testTelegram() {
+  const msg = $("test-telegram-msg");
   say(msg, "");
   // tes selalu memakai yang tersimpan, jadi isian yang belum disimpan jangan dianggap ikut dites
-  if (Object.keys(changesIn(name)).length) return say(msg, "Ada perubahan yang belum disimpan. Simpan dulu, lalu tes.", true);
-  await busy($(`test-${name}`), label, async () => {
+  if (Object.keys(changes()).length) return say(msg, "Ada perubahan yang belum disimpan. Simpan dulu, lalu tes.", true);
+  await busy($("test-telegram"), "Mengirim…", async () => {
     try {
-      const r = await api(`/api/test/${name}`, { body: {} });
+      const r = await api("/api/test/telegram", { body: {} });
       say(msg, `${r.ok ? "Berhasil" : "Gagal"}: ${r.detail}`, !r.ok);
     } catch (e) {
       say(msg, `Gagal: ${errorText(e)}`, true);
     }
   });
+}
+
+// ---- koneksi AI -----------------------------------------------------------------------------
+const KINDS = {
+  openai: { label: "OpenAI-compatible", url: "https://nano-gpt.com/api/v1", model: "google/gemma-4-31b-it" },
+  anthropic: { label: "Anthropic (Claude)", url: "https://api.anthropic.com", model: "claude-haiku-5-5" },
+};
+const THINKING = { auto: "bawaan model", on: "aktif", off: "mati" };
+
+function hostOf(url) {
+  try { return new URL(url).host; } catch { return url; }
+}
+
+const aiKeyWarning = (c) => !c.key_ok && el("div", { class: "llm-sub down", text: "API key tidak terbaca, isi ulang lewat Ubah" });
+
+function aiActiveCard(c) {
+  return [
+    el("div", { class: "llm-name", text: c.name }),
+    el("div", { class: "llm-sub", text: c.model }),
+    el("div", { class: "llm-sub", text: `${KINDS[c.kind].label} · ${hostOf(c.base_url)} · thinking ${THINKING[c.thinking]}` }),
+    aiKeyWarning(c),
+    el("div", { class: "actions" },
+      el("button", { class: "btn", type: "button", text: "Tes baca gambar",
+                     onclick: (ev) => testAi(c, ev.currentTarget, $("ai-active-msg")) })),
+  ].filter(Boolean);
+}
+
+function aiTable(list) {
+  const cell = (label, ...content) => el("td", { "data-label": label }, ...content);
+  const btn = (text, c, onclick) => el("button", { class: "btn", type: "button", text, "aria-label": `${text} ${c.name}`, onclick });
+  return el("table", { class: "llm-table" },
+    el("thead", {}, el("tr", {}, ["Nama", "Model", "Tipe", "Thinking", "Aksi"].map((t) => el("th", { text: t })))),
+    el("tbody", {}, list.map((c) => el("tr", {},
+      cell("Nama", el("span", { class: "llm-name", text: c.name }),
+        c.active && el("span", { class: "st-badge st-accepted", text: "Dipakai" }), aiKeyWarning(c)),
+      cell("Model", c.model),
+      cell("Tipe", KINDS[c.kind].label, el("div", { class: "llm-sub", text: hostOf(c.base_url) })),
+      cell("Thinking", THINKING[c.thinking]),
+      el("td", {}, el("div", { class: "llm-btns" },
+        !c.active && btn("Pakai", c, () => useAi(c)),
+        btn("Tes", c, (ev) => testAi(c, ev.currentTarget, $("ai-list-msg"))),
+        btn("Ubah", c, () => editAi(c)),
+        !c.active && btn("Hapus", c, () => deleteAi(c))))))));
+}
+
+function renderAi(list) {
+  const active = list.find((c) => c.active);
+  $("ai-sum").textContent = `${list.length} koneksi · ${active ? active.name : "belum ada yang dipakai"}`;
+  $("ai-active").replaceChildren(...(active ? aiActiveCard(active)
+    : [el("div", { class: "muted", text: "Belum ada koneksi yang dipakai, jadi struk tidak bisa dibaca. Isi di Kelola koneksi AI." })]));
+  say($("ai-active-msg"), "");
+  $("ai-list").replaceChildren(list.length ? aiTable(list) : el("div", { class: "muted", text: "Belum ada koneksi." }));
+}
+
+async function loadAi() {
+  renderAi(await api("/api/ai"));
+}
+
+function useAi(c) {
+  confirmDialog({ title: `Pakai ${c.name}?`, message: `Struk berikutnya dibaca dengan ${c.model}.`, label: "Pakai",
+    busyLabel: "Mengganti…", onConfirm: async () => {
+      renderAi(await api(`/api/ai/${c.id}/activate`, { body: {} }));
+      say($("ai-list-msg"), `${c.name} sekarang dipakai.`);
+    } });
+}
+
+function deleteAi(c) {
+  confirmDialog({ title: `Hapus ${c.name}?`, message: "API key yang tersimpan ikut terhapus dan tidak bisa dikembalikan.",
+    label: "Hapus", busyLabel: "Menghapus…", danger: true, onConfirm: async () => {
+      renderAi(await api(`/api/ai/${c.id}`, { method: "DELETE" }));
+      say($("ai-list-msg"), `${c.name} dihapus.`);
+    } });
+}
+
+/** AI diminta membaca gambar contoh, jadi model yang tidak bisa melihat gambar ketahuan. */
+async function testAi(c, btn, msg) {
+  say(msg, `Menguji ${c.name}…`);
+  await busy(btn, "Membaca…", async () => {
+    try {
+      const r = await api(`/api/ai/${c.id}/test`, { body: {} });
+      say(msg, `${c.name} ${r.ok ? "berhasil" : "gagal"}: ${r.detail}`, !r.ok);
+    } catch (e) {
+      say(msg, `${c.name} gagal: ${errorText(e)}`, true);
+    }
+  });
+}
+
+function aiField(name, label, input, info, hint) {
+  input.id = `ai-${name}`;
+  input.name = name;
+  return el("div", { class: "field" }, labelRow(input.id, label, info), input,
+    hint && el("span", { class: "hint", text: hint }), el("p", { class: "error", "data-error": name, role: "alert" }));
+}
+
+const choices = (map, selected) =>
+  Object.entries(map).map(([v, text]) => el("option", { value: v, text, selected: v === selected }));
+
+/** Form tambah (c kosong) atau ubah koneksi. API key tersimpan tidak pernah ditampilkan. */
+function editAi(c) {
+  const text = (value, attrs) => el("input", { type: "text", autocomplete: "off", spellcheck: "false", value: value || "", ...attrs });
+  const kind = el("select", {}, choices(Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.label])), c?.kind || "openai"));
+  const url = text(c?.base_url, { inputmode: "url", maxlength: 200 });
+  const model = text(c?.model, { maxlength: 100 });
+  const examples = () => { url.placeholder = KINDS[kind.value].url; model.placeholder = KINDS[kind.value].model; };
+  kind.addEventListener("change", examples);
+  examples();
+  const msg = el("p", { class: "error", role: "alert" });
+  const cancel = el("button", { class: "btn", type: "button", text: "Batal", onclick: () => box.close() });
+  const ok = el("button", { class: "btn primary", type: "submit", text: "Simpan" });
+  const title = c ? "Ubah koneksi AI" : "Tambah koneksi AI";
+  const f = el("form", { novalidate: true },
+    el("div", { class: "modal-body" },
+      el("h4", { class: "modal-title", text: title }),
+      aiField("name", "Nama koneksi", text(c?.name, { maxlength: 60, placeholder: "NanoGPT - Gemma" }),
+        "Nama bebas untuk membedakan koneksi di daftar. Tidak memengaruhi cara kerja AI."),
+      aiField("kind", "Tipe API", kind,
+        "Format yang dipakai penyedia. Pilih Anthropic untuk API Claude langsung; penyedia lain seperti NanoGPT atau DeepInfra memakai OpenAI-compatible."),
+      aiField("base_url", "URL", url,
+        "Alamat API dari dokumentasi penyedia. Contoh untuk tipe yang dipilih tampil di kolom yang kosong."),
+      aiField("model", "Model", model,
+        "Nama model persis seperti di daftar model penyedia, termasuk huruf besar-kecil dan garis miring.", "harus bisa membaca gambar"),
+      aiField("thinking", "Thinking", el("select", {}, choices(
+        { auto: "Bawaan model (tidak dikirim)", on: "Aktif", off: "Mati" }, c?.thinking || "auto")),
+        "Apakah model berpikir dulu sebelum menjawab. Bawaan model berarti pilihan ini tidak dikirim dan penyedia yang menentukan.",
+        "Aktif lebih lambat dan lebih mahal. Kalau tes ditolak penyedia, pilih bawaan model."),
+      aiField("api_key", "API key", el("input", { type: "password", autocomplete: "new-password", spellcheck: "false",
+        placeholder: c ? "tersimpan · isi untuk mengganti" : "" }),
+        "Kunci rahasia dari akun Anda di penyedia AI; pemakaian ditagih ke akun itu. Setelah disimpan, nilainya tidak ditampilkan lagi.",
+        "disimpan terenkripsi"),
+      msg),
+    el("div", { class: "modal-actions" }, cancel, ok));
+  f.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    clearErrors(f);
+    msg.textContent = "";
+    const body = Object.fromEntries(new FormData(f));
+    busy(ok, "Menyimpan…", async () => {
+      cancel.disabled = true;
+      try {
+        renderAi(await api(c ? `/api/ai/${c.id}` : "/api/ai", { method: c ? "PUT" : "POST", body }));
+        box.close();
+        say($("ai-list-msg"), `${body.name.trim()} tersimpan.`);
+      } catch (e) {
+        if (!(e.status === 422 && showFieldError(f, e.message))) msg.textContent = `Gagal menyimpan: ${errorText(e)}`;
+      } finally {
+        cancel.disabled = false;
+      }
+    });
+  });
+  const box = openDialog("tx-modal", title, f);
+  f.elements.name.focus();
 }
 
 // ---- status bot -------------------------------------------------------------------------------
@@ -424,11 +550,11 @@ async function changePassword(ev) {
 }
 
 // ---- wiring -----------------------------------------------------------------------------------
-for (const [name, form] of Object.entries(forms)) form.addEventListener("submit", (ev) => save(ev, name));
-for (const btn of document.querySelectorAll("[data-clear]")) btn.addEventListener("click", () => clearSecret(btn));
-forms.ai.elements.ai_kind.addEventListener("change", paintKind);
-$("test-telegram").addEventListener("click", () => test("telegram", "Mengirim…"));
-$("test-ai").addEventListener("click", () => test("ai", "Membaca…"));
+addInfo();
+form.addEventListener("submit", save);
+for (const key of Object.keys(SECRETS)) form.elements[`clear_${key}`].addEventListener("change", () => view.saved && paintSecret(key));
+$("test-telegram").addEventListener("click", testTelegram);
+$("ai-add").addEventListener("click", () => editAi(null));
 $("import-file").addEventListener("change", (ev) => pickFile(ev.currentTarget));
 // dikosongkan saat dibuka, supaya memilih file yang sama (sesudah diperbaiki) tetap dibaca ulang
 $("import-file").addEventListener("click", (ev) => { ev.currentTarget.value = ""; });
@@ -436,7 +562,6 @@ $("import-form").addEventListener("submit", commit);
 $("password-form").addEventListener("submit", changePassword);
 
 initShell();
-paintKind();
 loadSettings();
 refreshStatus();
 setInterval(() => { if (!document.hidden) refreshStatus(); }, 5000);

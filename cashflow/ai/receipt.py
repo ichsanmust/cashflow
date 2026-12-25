@@ -8,17 +8,15 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
-from cashflow.ai.llm import AnthropicClient, LLMClient, LLMError
+from cashflow.ai.llm import LLMError
 from cashflow.ledger import MIN_YEAR, TEXT_MAX
 from cashflow.money import MAX_AMOUNT, parse_amount
-from cashflow.settings_store import AppSettings
 from cashflow.timeutil import wib_datetime, wib_ts
 
 log = logging.getLogger(__name__)
 
 NO_DESCRIPTION = "Tanpa keterangan"
 ATTEMPTS = 2
-_CLIENTS = {"openai": LLMClient, "anthropic": AnthropicClient}
 # Bukti transfer sengaja tidak ada: arah uangnya hanya diketahui pemilik.
 _TYPES = {"belanja": "out", "slip_gaji": "in"}
 _KEYS = {"jenis", "waktu", "keterangan", "nilai", "potongan", "keterangan_potongan", "total_tercetak"}
@@ -149,19 +147,12 @@ def parse(text: str, now: int) -> Receipt:
     )
 
 
-def make_client(st: AppSettings):
-    return _CLIENTS[st.ai_kind](st.ai_base_url, st.ai_api_key)
-
-
-async def read(st: AppSettings, images: list[bytes], now: int, client=None) -> Receipt:
-    if not (st.ai_base_url and st.ai_model and st.ai_api_key):
-        raise NotConfigured("Koneksi AI belum lengkap di Setting.")
-    client = client or make_client(st)
+async def read(client, model: str, images: list[bytes], now: int) -> Receipt:
     user = f"Baca dokumen ini. Hari ini {wib_datetime(now):%Y-%m-%d}."
     error: Exception | None = None
     for _ in range(ATTEMPTS):
         try:
-            return parse((await client.chat(st.ai_model, SYSTEM, user, images)).text, now)
+            return parse((await client.chat(model, SYSTEM, user, images)).text, now)
         except (LLMError, ValueError) as e:
             log.warning("baca struk gagal: %s", e)
             error = e

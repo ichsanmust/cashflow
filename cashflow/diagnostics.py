@@ -10,7 +10,6 @@ from PIL import Image, ImageDraw, ImageFont
 
 from cashflow.ai import receipt
 from cashflow.money import format_rp
-from cashflow.settings_store import AppSettings
 
 TELEGRAM_API = "https://api.telegram.org"
 TIMEOUT_S = 30
@@ -63,13 +62,11 @@ def _sample_receipt() -> bytes:
     return out.getvalue()
 
 
-async def check_ai(st: AppSettings, now: int, client=None) -> dict:
+async def check_ai(client, model: str, now: int) -> dict:
     """Berhasil hanya bila nominal di gambar contoh terbaca benar: model tanpa kemampuan gambar tetap bisa
     menjawab, tetapi angkanya salah atau kosong."""
     try:
-        r = await receipt.read(st, [_sample_receipt()], now, client=client)
-    except receipt.NotConfigured as e:
-        return {"ok": False, "detail": str(e)}
+        r = await receipt.read(client, model, [_sample_receipt()], now)
     except receipt.ReadFailed as e:
         return {"ok": False, "detail": f"Tes gagal: {e}" + (f": {e.detail}" if e.detail else "")}
     if r.amount != SAMPLE_AMOUNT:

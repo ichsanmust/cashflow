@@ -223,6 +223,8 @@ def set_type(s: Session, draft_id: int, tx_type: str) -> Draft | None:
     d = _open(s, draft_id)
     if d is None:
         return None
+    if d.tx_type is None and tx_type == "in" and d.amount is not None and d.printed_total != d.amount - d.deduction:
+        d.deduction, d.deduction_note = 0, None   # admin di bukti transfer dibayar pengirim, bukan potongan pemasukan
     d.tx_type = tx_type
     s.commit()
     return d

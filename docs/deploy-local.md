@@ -170,7 +170,7 @@ Sehat bila `"status":"ok"` dan `"db":true`. Pemilik membuka `http://127.0.0.1:80
 
 1. Buat bot **baru** di @BotFather (bukan token bot app BTC), isi tokennya, nyalakan **Bot aktif**, lalu **Simpan**.
 2. Kirim `/start` ke bot itu; bot membalas chat ID. Salin ke isian chat ID, **Simpan**, lalu tekan **Tes kirim Telegram**.
-3. Isi koneksi AI, **Simpan**, lalu tekan **Tes baca gambar**.
+3. Buka **Kelola koneksi AI**, tekan **Tambah koneksi**, isi, **Simpan**, lalu tekan **Tes baca gambar** di kartu Koneksi AI. Boleh lebih dari satu koneksi; yang aktif dipilih dengan **Pakai**.
 4. Share satu struk ke bot dan cek kartunya.
 
 ---

@@ -136,3 +136,28 @@ async def test_malformed_anthropic_answers_become_llm_error(resp):
 async def test_unusable_url_becomes_llm_error(cls):
     with pytest.raises(LLMError):
         await cls("https://\u2603.com", KEY).chat("m", "s", "u")
+
+
+@pytest.mark.parametrize("thinking,extra", [("auto", None), ("off", False), ("on", True)])
+async def test_openai_thinking_switch(thinking, extra):
+    seen = []
+
+    def handler(req):
+        seen.append(json.loads(req.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "x"}}]})
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        await LLMClient("https://llm.test/x", KEY, http=http, thinking=thinking).chat("m", "s", "u")
+    assert seen[0].get("chat_template_kwargs") == (None if extra is None else {"enable_thinking": extra})
+
+
+@pytest.mark.parametrize("thinking,extra", [("auto", None), ("off", "disabled"), ("on", "adaptive")])
+async def test_anthropic_thinking_switch(thinking, extra):
+    seen = []
+
+    def handler(req):
+        seen.append(json.loads(req.content))
+        return _msg([{"type": "text", "text": "x"}])
+    client = _claude(handler)
+    client.thinking = thinking
+    await client.chat("m", "s", "u")
+    assert seen[0].get("thinking") == (None if extra is None else {"type": extra})

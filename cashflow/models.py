@@ -28,6 +28,19 @@ class User(Base):
     last_failed_ts: Mapped[int | None] = mapped_column(BigInteger, nullable=True)  # failures decay after LOCK_SECONDS
 
 
+class AIConnection(Base):
+    """Koneksi AI dari halaman Setting; yang dipakai ditunjuk settings.ai_connection_id."""
+    __tablename__ = "ai_connections"
+    __table_args__ = (UniqueConstraint("name"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(60))
+    kind: Mapped[str] = mapped_column(String(16))  # openai | anthropic
+    base_url: Mapped[str] = mapped_column(String(255))
+    model: Mapped[str] = mapped_column(String(100))
+    thinking: Mapped[str] = mapped_column(String(8))  # auto | on | off
+    api_key_enc: Mapped[str] = mapped_column(Text)
+
+
 class UserSession(Base):
     __tablename__ = "user_sessions"
     token: Mapped[str] = mapped_column(String(64), primary_key=True)

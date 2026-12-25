@@ -9,7 +9,7 @@ Tidak ada transaksi dari bot yang tersimpan sebelum **Simpan** ditekan. Gambar t
 - Login satu pengguna (username dan password, cookie `cashflow_session`).
 - Halaman **Resume** (`/`): Masuk, Keluar, dan Sisa per bulan dalam satu tahun, dengan chart.
 - Halaman **Transaksi** (`/transactions`): daftar satu bulan, tambah manual, ubah, dan hapus.
-- Halaman **Setting** (`/settings`): token bot Telegram, chat ID, saklar **Bot aktif**, koneksi AI (tipe API, alamat, model, API key), impor CSV data lama, dan ganti password.
+- Halaman **Setting** (`/settings`): token bot Telegram, chat ID, saklar **Bot aktif**, beberapa koneksi AI (tipe API, alamat, model, thinking, API key) dengan satu yang dipakai, impor CSV data lama, dan ganti password.
 - Bot Telegram (long polling di dalam proses web): foto, gambar JPG/PNG/WebP, atau PDF sampai 3 halaman menjadi kartu; bisa juga diketik, misalnya `keluar 25rb makan siang`.
 - Database sendiri: tabel `settings`, `bot_state`, `users`, `user_sessions`, `transactions`, `drafts`.
 

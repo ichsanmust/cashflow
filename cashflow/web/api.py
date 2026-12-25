@@ -5,6 +5,7 @@ from __future__ import annotations
 import ipaddress
 import logging
 import time
+from contextlib import contextmanager
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -12,6 +13,8 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from cashflow import auth, diagnostics
+from cashflow.ai import connections
+from cashflow.ai.receipt import NotConfigured
 from cashflow.auth import IpLocked, LoginFailed, LoginLocked, check_origin, require_user
 from cashflow.settings_store import load_settings, public_settings, save_settings
 
@@ -156,12 +159,60 @@ async def post_test_telegram(request: Request):
     return await diagnostics.check_telegram(st.telegram_bot_token, st.telegram_chat_id)
 
 
-@router.post("/test/ai", dependencies=mutating)
-async def post_test_ai(request: Request):
-    _cooldown(request, "ai")
+# ---- koneksi AI ----------------------------------------------------------------
+@contextmanager
+def _ai_errors():
+    try:
+        yield
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from None
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+    except NotConfigured as e:
+        raise HTTPException(409, str(e)) from None
+
+
+@router.get("/ai", dependencies=authed)
+async def get_ai(request: Request):
     with request.app.state.session_factory() as s:
-        st = load_settings(s)
-    return await diagnostics.check_ai(st, _now())
+        return connections.public(s)
+
+
+@router.post("/ai", dependencies=mutating, status_code=201)
+async def post_ai(request: Request, data: dict):
+    with request.app.state.session_factory() as s, _ai_errors():
+        connections.save(s, data)
+        return connections.public(s)
+
+
+@router.put("/ai/{conn_id}", dependencies=mutating)
+async def put_ai(request: Request, conn_id: int, data: dict):
+    with request.app.state.session_factory() as s, _ai_errors():
+        connections.save(s, data, conn_id)
+        return connections.public(s)
+
+
+@router.delete("/ai/{conn_id}", dependencies=mutating)
+async def delete_ai(request: Request, conn_id: int):
+    with request.app.state.session_factory() as s, _ai_errors():
+        connections.delete(s, conn_id)
+        return connections.public(s)
+
+
+@router.post("/ai/{conn_id}/activate", dependencies=mutating)
+async def post_ai_activate(request: Request, conn_id: int):
+    with request.app.state.session_factory() as s, _ai_errors():
+        connections.activate(s, conn_id)
+        return connections.public(s)
+
+
+@router.post("/ai/{conn_id}/test", dependencies=mutating)
+async def post_ai_test(request: Request, conn_id: int):
+    _cooldown(request, "ai")
+    with request.app.state.session_factory() as s, _ai_errors():
+        c = connections.get(s, conn_id)
+        client, model = connections.client_for(c), c.model
+    return await diagnostics.check_ai(client, model, _now())
 
 
 @router.get("/bot/status", dependencies=authed)

@@ -341,6 +341,91 @@ tr.sel td.muted, tr.sel td .muted, tr.pick:hover td.muted, tr.pick:hover td .mut
 .actions .error { margin: 0; min-height: 0; }
 .note { color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }
 
+/* ---- setting: grup terlipat, koneksi AI, ikon info (sama dengan BTC AI Bot) ---- */
+.label-row { display: flex; align-items: center; gap: 8px; }
+/* Ikon info: 18px di layar, area ketuk lebih besar lewat ::before. */
+.info {
+  position: relative; flex: none; width: 18px; height: 18px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line-strong); border-radius: 50%; background: none;
+  color: var(--text-soft); font-size: var(--fs-xs); font-weight: 700; line-height: 1; cursor: pointer;
+  transition: border-color 150ms var(--ease), color 150ms var(--ease);
+}
+.info::before { content: ""; position: absolute; inset: -9px -13px; }
+.info:hover, .info[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.check .info { margin-left: auto; }
+.info-tip {
+  position: fixed; inset: auto; margin: 0;
+  width: max-content; max-width: min(300px, calc(100vw - 16px)); padding: 10px 12px;
+  background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  color: var(--text); font-size: var(--fs-sm); line-height: 1.45;
+}
+.info-tip[role="status"]:not(:empty):not(:popover-open) { display: none; }
+.info-tip[role="status"]:not(:empty) { display: block; }
+.set-group { border-top: 1px solid var(--line); }
+.set-group summary {
+  display: flex; align-items: center; gap: 10px; min-height: 48px; cursor: pointer; list-style: none;
+}
+.set-group summary::-webkit-details-marker { display: none; }
+.set-group summary::after {
+  content: ""; width: 12px; height: 12px; flex: none;
+  background: url("/static/chevron.svg") center / contain no-repeat;
+  transition: transform 150ms var(--ease);
+}
+.set-group[open] summary::after { transform: rotate(180deg); }
+.set-title { font-weight: 600; white-space: nowrap; }
+.set-sum {
+  flex: 1; min-width: 0; text-align: right; color: var(--muted); font-size: var(--fs-xs);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.set-group[open] .set-sum { visibility: hidden; }
+.set-body { padding: 4px 0 6px; }
+.set-body .note { margin: 0 0 12px; }
+.st-badge {
+  display: inline-flex; align-items: center;
+  padding: 2px 9px; border-radius: 999px;
+  font-size: var(--fs-xs); font-weight: 600; line-height: 1.35; vertical-align: middle;
+  border: 1px solid var(--line); background: var(--surface); color: var(--text-soft);
+}
+.st-badge.st-accepted { background: var(--up-soft); border-color: rgba(0, 186, 124, 0.35); color: var(--up); }
+.llm-name { font-weight: 600; overflow-wrap: anywhere; }
+.llm-name + .st-badge { margin-left: 8px; }
+.llm-sub { margin-top: 2px; color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.llm-sub.down { color: var(--down-text); }
+#ai-active .actions { margin-top: 12px; }
+#ai-active-msg, #ai-list-msg { margin: 10px 0 0; min-height: 0; overflow-wrap: anywhere; }
+#ai-list-msg { margin-bottom: 10px; }
+#ai-active-msg:empty { display: none; }
+#ai-add { margin-bottom: 12px; }
+.llm-table { width: 100%; }
+.llm-table th { padding: 6px 12px 8px 0; text-align: left; }
+.llm-table td { padding: 10px 12px 10px 0; text-align: left; vertical-align: middle; white-space: normal; overflow-wrap: anywhere; }
+.llm-table th:last-child, .llm-table td:last-child { padding-right: 0; }
+.llm-btns { display: flex; gap: 6px; }
+.llm-btns .btn { min-height: 34px; padding: 0 12px; font-size: var(--fs-xs); white-space: nowrap; }
+@media (max-width: 767px) {
+  .llm-table, .llm-table tbody, .llm-table tr, .llm-table td { display: block; }
+  .llm-table thead { display: none; }
+  .llm-table tr { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .llm-table td { padding: 2px 0; border: 0; }
+  .llm-table td[data-label]:not([data-label="Nama"])::before { content: attr(data-label) ": "; color: var(--muted); }
+  .llm-table .llm-sub { margin: 0; }
+  .llm-table .llm-btns { margin-top: 8px; }
+  .llm-table .llm-btns .btn { flex: 1 1 0; min-height: 40px; }
+}
+#import-box > summary { cursor: pointer; list-style: none; }
+#import-box > summary::-webkit-details-marker { display: none; }
+#import-box > summary::after {
+  content: ""; width: 12px; height: 12px; flex: none; align-self: center;
+  background: url("/static/chevron.svg") center / contain no-repeat;
+  transition: transform 150ms var(--ease);
+}
+#import-box[open] > summary::after { transform: rotate(180deg); }
+#import-box:not([open]) > summary { border-bottom: 0; }
+#import-box > summary .aside { margin-left: auto; }
+.bot-status { margin-bottom: 12px; }
+#bot-detail { margin-bottom: 12px; }
+
 /* ---- setting ---- */
 .settings .grid-main { grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .settings .stack { gap: 16px; }

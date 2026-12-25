@@ -14,99 +14,67 @@
   <div class="grid-main">
     <div class="stack main-col">
       <section class="section">
-        <div class="section-head"><h3>Telegram</h3><span class="aside">berlaku tanpa restart</span></div>
-        <form class="sec-body" id="telegram-form" novalidate>
-          <ol class="note">
-            <li>Buat bot di @BotFather.</li>
-            <li>Isi token di sini, lalu tekan Simpan.</li>
-            <li>Nyalakan Bot aktif.</li>
-            <li>Kirim /start ke bot itu.</li>
-            <li>Salin chat ID yang dibalas bot ke sini.</li>
-          </ol>
-          <p class="note">Jangan pakai token yang dipakai app BTC. Bot aktif cukup di satu tempat saja: di Mac atau di VPS.</p>
-          <div class="field">
-            <label for="tg-token">Token bot Telegram</label>
-            <input id="tg-token" name="telegram_bot_token" type="password" autocomplete="new-password" spellcheck="false">
-            <span class="hint" data-hint="telegram_bot_token"></span>
-            <p class="error" data-error="telegram_bot_token" role="alert"></p>
-            <div><button class="btn" type="button" data-clear="telegram_bot_token" hidden>Hapus token</button></div>
-          </div>
-          <div class="field">
-            <label for="tg-chat">Chat ID Telegram</label>
-            <input id="tg-chat" name="telegram_chat_id" type="text" inputmode="numeric" autocomplete="off" spellcheck="false">
-            <span class="hint" data-hint="telegram_chat_id"></span>
-            <p class="error" data-error="telegram_chat_id" role="alert"></p>
-            <div><button class="btn" type="button" data-clear="telegram_chat_id" hidden>Hapus chat ID</button></div>
-          </div>
+        <div class="section-head"><h3>Pengaturan app</h3><span class="aside">berlaku tanpa restart</span></div>
+        <form class="sec-body" id="settings-form" novalidate>
           <label class="check" for="tg-enabled">
             <input id="tg-enabled" name="bot_enabled" type="checkbox">
             <span>Bot aktif <span class="muted">· membaca pesan Telegram</span></span>
           </label>
           <p class="error" data-error="bot_enabled" role="alert"></p>
+          <details class="set-group" id="telegram-group">
+            <summary><span class="set-title">Telegram</span><span class="set-sum" id="telegram-sum">Memuat&hellip;</span></summary>
+            <div class="set-body">
+              <ol class="note">
+                <li>Buat bot di @BotFather.</li>
+                <li>Isi token di sini, lalu tekan Simpan.</li>
+                <li>Nyalakan Bot aktif, lalu tekan Simpan.</li>
+                <li>Kirim /start ke bot itu.</li>
+                <li>Salin chat ID yang dibalas bot ke sini.</li>
+              </ol>
+              <p class="note">Jangan pakai token yang dipakai app BTC. Bot aktif cukup di satu tempat saja: di Mac atau di VPS.</p>
+              <div class="form-grid">
+                <div>
+                  <div class="field">
+                    <label for="tg-token">Token bot Telegram</label>
+                    <input id="tg-token" name="telegram_bot_token" type="password" autocomplete="new-password" spellcheck="false">
+                    <p class="error" data-error="telegram_bot_token" role="alert"></p>
+                  </div>
+                  <label class="check" for="clear-token" hidden>
+                    <input id="clear-token" name="clear_telegram_bot_token" type="checkbox">
+                    <span>Hapus token tersimpan</span>
+                  </label>
+                </div>
+                <div>
+                  <div class="field">
+                    <label for="tg-chat">Chat ID Telegram</label>
+                    <input id="tg-chat" name="telegram_chat_id" type="text" inputmode="numeric" autocomplete="off" spellcheck="false">
+                    <p class="error" data-error="telegram_chat_id" role="alert"></p>
+                  </div>
+                  <label class="check" for="clear-chat" hidden>
+                    <input id="clear-chat" name="clear_telegram_chat_id" type="checkbox">
+                    <span>Hapus chat ID tersimpan</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </details>
+          <details class="set-group" id="ai-manage">
+            <summary><span class="set-title">Kelola koneksi AI</span><span class="set-sum" id="ai-sum">Memuat&hellip;</span></summary>
+            <div class="set-body">
+              <div id="ai-list"><div class="muted">Memuat&hellip;</div></div>
+              <p class="note" id="ai-list-msg" role="status"></p>
+              <button class="btn" type="button" id="ai-add">Tambah koneksi</button>
+            </div>
+          </details>
           <div class="actions save-bar">
-            <button class="btn primary" type="submit" disabled>Simpan</button>
-            <span class="note" id="telegram-msg" role="status"></span>
+            <button class="btn primary" type="submit" id="settings-save" disabled>Simpan</button>
+            <span class="note" id="settings-msg" role="status"></span>
           </div>
         </form>
-        <div class="sec-body">
-          <div class="kv"><span class="k">Status bot</span><span class="v" id="bot-state">Memuat&hellip;</span></div>
-          <div class="reason" id="bot-detail" hidden></div>
-          <p class="note">Setelah token dihapus atau bot dimatikan, status bisa terlambat berubah sekitar 25 detik.</p>
-          <p class="note">Tes memakai isi yang tersimpan.</p>
-          <div class="actions">
-            <button class="btn" type="button" id="test-telegram" disabled>Tes kirim Telegram</button>
-            <span class="note" id="test-telegram-msg" role="status"></span>
-          </div>
-        </div>
       </section>
 
-      <section class="section">
-        <div class="section-head"><h3>Koneksi AI</h3><span class="aside">untuk membaca struk</span></div>
-        <form class="sec-body" id="ai-form" novalidate>
-          <div class="field">
-            <label for="ai-kind">Tipe API</label>
-            <select id="ai-kind" name="ai_kind">
-              <option value="openai">OpenAI-compatible</option>
-              <option value="anthropic">Anthropic (Claude)</option>
-            </select>
-            <span class="hint" id="ai-kind-hint" hidden>Tipe diganti: periksa alamat, karena tiap tipe memakai alamat berbeda.</span>
-            <p class="error" data-error="ai_kind" role="alert"></p>
-          </div>
-          <div class="field">
-            <label for="ai-url">Alamat</label>
-            <input id="ai-url" name="ai_base_url" type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="200">
-            <span class="hint" id="ai-url-hint"></span>
-            <p class="error" data-error="ai_base_url" role="alert"></p>
-          </div>
-          <div class="field">
-            <label for="ai-model">Model</label>
-            <input id="ai-model" name="ai_model" type="text" autocomplete="off" spellcheck="false" maxlength="100">
-            <span class="hint">Nama persis seperti di daftar penyedia; harus bisa membaca gambar.</span>
-            <p class="error" data-error="ai_model" role="alert"></p>
-          </div>
-          <div class="field">
-            <label for="ai-key">API key</label>
-            <input id="ai-key" name="ai_api_key" type="password" autocomplete="new-password" spellcheck="false">
-            <span class="hint" data-hint="ai_api_key"></span>
-            <p class="error" data-error="ai_api_key" role="alert"></p>
-            <div><button class="btn" type="button" data-clear="ai_api_key" hidden>Hapus API key</button></div>
-          </div>
-          <div class="actions save-bar">
-            <button class="btn primary" type="submit" disabled>Simpan</button>
-            <span class="note" id="ai-msg" role="status"></span>
-          </div>
-        </form>
-        <div class="sec-body">
-          <p class="note">Tes memakai isi yang tersimpan.</p>
-          <div class="actions">
-            <button class="btn" type="button" id="test-ai" disabled>Tes baca gambar</button>
-            <span class="note" id="test-ai-msg" role="status"></span>
-          </div>
-        </div>
-      </section>
-
-      <section class="section">
-        <div class="section-head"><h3>Impor data lama</h3><span class="aside">file CSV</span></div>
+      <details class="section" id="import-box">
+        <summary class="section-head"><h3>Impor data lama</h3><span class="aside">file CSV</span></summary>
         <form class="sec-body" id="import-form" novalidate>
           <div class="field">
             <label for="import-file">File CSV dari spreadsheet (maksimal 4 MB)</label>
@@ -124,10 +92,28 @@
             </div>
           </div>
         </form>
-      </section>
+      </details>
     </div>
 
     <div class="stack side-col">
+      <section class="section">
+        <div class="section-head"><h3>Koneksi AI</h3><span class="aside">sedang dipakai</span></div>
+        <div class="sec-body">
+          <div id="ai-active"><div class="muted">Memuat&hellip;</div></div>
+          <p class="note" id="ai-active-msg" role="status"></p>
+        </div>
+      </section>
+      <section class="section">
+        <div class="section-head"><h3>Tes Telegram</h3><span class="aside">memakai setting yang tersimpan</span></div>
+        <div class="sec-body">
+          <div class="kv bot-status"><span class="k">Status bot</span><span class="v" id="bot-state">Memuat&hellip;</span></div>
+          <div class="reason" id="bot-detail" hidden></div>
+          <div class="actions">
+            <button class="btn" type="button" id="test-telegram" disabled>Tes kirim Telegram</button>
+            <span class="note" id="test-telegram-msg" role="status"></span>
+          </div>
+        </div>
+      </section>
       <section class="section">
         <div class="section-head"><h3>Ganti password</h3></div>
         <form class="sec-body" id="password-form" novalidate>

@@ -86,6 +86,14 @@ def test_transfer_waits_for_a_type(session):
     assert drafts.save(session, d.id, NOW).tx_type == "in"
 
 
+@pytest.mark.parametrize("printed,tx_type,kept", [
+    (52_500, "in", 0), (None, "in", 0), (47_500, "in", 2_500), (52_500, "out", 2_500)])
+def test_sender_fee_does_not_lower_income(session, printed, tx_type, kept):
+    d = filled(session, Receipt(None, NOW, "Transfer", 50_000, 2_500, "admin", printed))
+    drafts.set_type(session, d.id, tx_type)
+    assert (d.deduction, d.deduction_note) == (kept, "admin" if kept else None)
+
+
 def test_caption_becomes_description(session):
     assert filled(session, caption="  THR \n 2026 ").description == "THR 2026"
     assert filled(session, message_id=11, caption="   ").description == "Gaji Desember"

@@ -27,14 +27,14 @@ def test_pages_need_login(anon_client, url):
     assert r.status_code == 303 and r.headers["location"] == "/login"
 
 
-@pytest.mark.parametrize("name", ["summary.js", "transactions.js", "money.js", "settings.js"])
+@pytest.mark.parametrize("name", ["summary.js", "transactions.js", "money.js", "settings.js", "info.js"])
 def test_scripts_never_use_inner_html(name):
     assert "innerHTML" not in (STATIC / name).read_text()
 
 
 def test_settings_page_has_every_form(client):
     text = client.get("/settings").text
-    for name in ("telegram-form", "ai-form", "import-form", "password-form"):
+    for name in ("settings-form", "ai-manage", "telegram-group", "test-telegram", "ai-active", "import-form", "password-form"):
         assert f'id="{name}"' in text
 
 

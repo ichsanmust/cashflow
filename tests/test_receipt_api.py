@@ -3,7 +3,7 @@ from io import BytesIO
 import pytest
 from PIL import Image
 
-from cashflow.ai import images, receipt
+from cashflow.ai import connections, images, receipt
 from cashflow.ai.receipt import ReadFailed, Receipt
 from cashflow.models import Draft, Transaction
 from conftest import NOW
@@ -22,11 +22,11 @@ def answer(monkeypatch):
     """Jawaban AI berikutnya; Exception dilempar."""
     box = [Receipt("out", NOW - 3600, "Toko A", 25_000, 1_000, "admin", 26_000)]
 
-    async def read(st, parts, now, client=None):
+    async def read(sf, parts, now):
         if isinstance(box[0], Exception):
             raise box[0]
         return box[0]
-    monkeypatch.setattr(receipt, "read", read)
+    monkeypatch.setattr(connections, "read_active", read)
     monkeypatch.setattr("cashflow.web.receipt_api._now", lambda: NOW)
     return box
 
@@ -35,14 +35,14 @@ def test_file_fills_the_form_and_nothing_is_stored(client, answer, session):
     got = client.post(URL, content=jpeg()).json()
     assert len(got.pop("source_hash")) == 64
     assert got == {"type": "out", "occurred_at": "2026-12-25T12:00", "description": "Toko A", "amount": 25_000,
-                   "deduction": 1_000, "deduction_note": "admin", "notes": []}
+                   "deduction": 1_000, "deduction_note": "admin", "printed_total": 26_000, "notes": []}
     assert session.query(Draft).count() == session.query(Transaction).count() == 0
 
 
 def test_unread_fields_are_left_to_the_owner(client, answer):
     answer[0] = Receipt(None, None, receipt.NO_DESCRIPTION, None, 0, None, None)
     got = client.post(URL, content=jpeg()).json()
-    assert (got["type"], got["amount"], got["description"], got["occurred_at"]) == (None, None, "", "2026-12-25T13:00")
+    assert (got["type"], got["amount"], got["description"], got["occurred_at"]) == (None, None, "", None)
     assert len(got["notes"]) == 3 and "Nilai" in got["notes"][0] and "Pilih" in got["notes"][1] and "Waktu" in got["notes"][2]
 
 
@@ -55,7 +55,7 @@ def test_same_file_is_recognised_after_saving(client, answer):
 
 
 @pytest.mark.parametrize("error,status,word", [(ReadFailed("AI HTTP 500", "rahasia"), 502, "gagal dibaca"),
-                                               (receipt.NotConfigured("x"), 422, "Setting")])
+                                               (receipt.NotConfigured("Lengkapi di Setting"), 422, "Setting")])
 def test_ai_problems_are_explained(client, answer, error, status, word):
     answer[0] = error
     r = client.post(URL, content=jpeg())

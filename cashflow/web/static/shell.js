@@ -60,7 +60,7 @@ export class ApiError extends Error {
 
 /** fetch wrapper: same-origin cookies, JSON in/out, 401 sends the browser to /login. */
 export async function api(path, opts = {}) {
-  const init = { credentials: "same-origin", method: opts.method || (opts.body !== undefined ? "POST" : "GET"),
+  const init = { signal: opts.signal, credentials: "same-origin", method: opts.method || (opts.body !== undefined ? "POST" : "GET"),
                  headers: { Accept: "application/json", ...(opts.headers || {}) } };
   if (opts.body !== undefined) {
     init.headers["Content-Type"] = "application/json";

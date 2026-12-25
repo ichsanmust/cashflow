@@ -366,7 +366,7 @@ Pemilik lalu membuka `https://cash.<IP_VPS>.sslip.io`, login, dan di **Setting**
 
 1. Token bot (bot **baru** dari @BotFather, bukan token app BTC), nyalakan **Bot aktif**, lalu **Simpan**. Bot di Mac harus sudah mati: satu token tidak bisa dibaca dua aplikasi.
 2. Kirim `/start` ke bot, salin chat ID ke Setting, **Simpan**, tekan **Tes kirim Telegram**.
-3. Koneksi AI, **Simpan**, lalu **Tes baca gambar**.
+3. **Kelola koneksi AI** > **Tambah koneksi**, **Simpan**, lalu **Tes baca gambar** di kartu Koneksi AI.
 4. Data lama dari spreadsheet bisa diimpor sebagai CSV (paling besar 4 MB) di halaman yang sama.
 5. Share satu struk ke bot dan cek kartunya.
 

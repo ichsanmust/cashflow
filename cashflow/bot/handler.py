@@ -11,7 +11,7 @@ import re
 import time
 
 from cashflow import drafts
-from cashflow.ai import images, receipt
+from cashflow.ai import connections, images, receipt
 from cashflow.bot import cards, text_input
 from cashflow.bot.telegram import TelegramError
 from cashflow.db import DB_DOWN
@@ -35,7 +35,7 @@ SKIPPED = "Gagal diproses. Cek dulu kartunya atau menu Transaksi di web, lalu co
 
 
 class Handler:
-    def __init__(self, session_factory, telegram, read=receipt.read, now=lambda: int(time.time())):
+    def __init__(self, session_factory, telegram, read=connections.read_active, now=lambda: int(time.time())):
         self._sf = session_factory
         self._tg = telegram
         self._read = read
@@ -245,14 +245,14 @@ class Handler:
                         drafts.opened(s, d.id)
                 except Exception:   # jangan menutupi pembatalan saat app berhenti; sisa hitungan 1 tidak berbahaya
                     log.exception("hitungan percobaan gambar tidak tersimpan")
-            r = await self._read(self._settings(), parts, d.created_ts)
+            r = await self._read(self._sf, parts, d.created_ts)
             with self._sf() as s:
                 drafts.fill(s, s.get(Draft, d.id), r, hashlib.sha256(data).hexdigest())
             return None
         except images.Unsupported as e:
             return str(e)
-        except receipt.NotConfigured:
-            return f"Koneksi AI belum diisi. Lengkapi di menu Setting, lalu kirim ulang gambarnya.\n\n{MANUAL}"
+        except receipt.NotConfigured as e:
+            return f"{e} Setelah itu kirim ulang gambarnya.\n\n{MANUAL}"
         except receipt.ReadFailed as e:
             log.warning("struk gagal dibaca: %s", e)
             return f"Struk gagal dibaca ({e}). Coba kirim ulang.\n\n{MANUAL}"

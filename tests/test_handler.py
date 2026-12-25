@@ -279,7 +279,7 @@ async def test_ai_failure_offers_manual_format(session_factory):
 
 async def test_ai_not_configured_mentions_setting(session_factory):
     await _configured(session_factory)
-    bot = answering(session_factory, NotConfigured("x"))
+    bot = answering(session_factory, NotConfigured("Lengkapi di menu Setting."))
     await bot.photo()
     assert "Setting" in bot.tg.last and "keluar 25rb makan siang" in bot.tg.last
 
@@ -294,7 +294,7 @@ async def test_unexpected_error_does_not_stop_the_queue(session_factory):
 
 async def test_text_works_without_ai(session_factory):
     await _configured(session_factory)
-    bot = answering(session_factory, NotConfigured("x"))
+    bot = answering(session_factory, NotConfigured("Lengkapi di menu Setting."))
     await bot.text("keluar 10.000 transfer admin 1000")
     await bot.tap(1000, "Simpan")
     t, = bot.rows(Transaction)

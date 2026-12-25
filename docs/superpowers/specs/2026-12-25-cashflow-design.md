@@ -137,7 +137,8 @@ Daftar satu bulan, terbaru di atas, dengan total bulan itu. Ada tombol tambah (f
 
 ### Setting
 - **Telegram:** token bot, chat ID, saklar "Bot aktif", dan tombol **Tes kirim Telegram**. Berlaku tanpa restart.
-- **Koneksi AI:** satu koneksi berisi tipe API (OpenAI atau Anthropic), alamat, model, dan API key, dengan tombol **Tes baca gambar** **[U]**. BTC AI Bot mendukung banyak koneksi; di sini satu cukup.
+- **Koneksi AI:** beberapa koneksi (nama, tipe API OpenAI atau Anthropic, alamat, model, thinking, API key) yang bisa ditambah, diubah, dihapus, dites, dan dipilih dengan **Pakai**; satu yang dipakai untuk membaca struk. Sama dengan BTC AI Bot (keputusan pemilik 2026-12-25; sebelumnya satu koneksi).
+- **Susunan:** seperti BTC AI Bot. Kiri: grup terlipat dengan ringkasan (Telegram, Kelola koneksi AI) dan impor yang juga terlipat; token dan chat ID dihapus dengan toggle lalu Simpan. Kanan: koneksi AI yang dipakai dengan tombol tes, tes Telegram dan status bot, ganti password.
 - **Impor data lama** dan **ganti password**.
 
 Token, chat ID, dan API key tidak pernah dikirim balik ke browser. Token dan API key disimpan terenkripsi.

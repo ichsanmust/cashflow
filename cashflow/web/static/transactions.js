@@ -148,10 +148,30 @@ function openForm(item) {
   const err = el("p", { class: "error", role: "alert" });
   const pills = [["out", "Pengeluaran"], ["in", "Pemasukan"]].map(([value, text]) =>
     el("button", { class: "pill", type: "button", "data-type": value, text,
-                   onclick: () => { type = value; refresh(); } }));
+                   onclick: () => {
+                     if (type === null && value === "in") dropSenderFee();
+                     type = value;
+                     picked = true;
+                     refresh();
+                   } }));
 
   // ---- isi dari file (hanya saat menambah): AI mengisi form, pemilik yang menyimpan
-  let sourceHash = null, reading = 0;
+  let sourceHash = null, reading = null, printed = null, picked = false, hints = [];
+  const auto = new Map();   // isian terakhir dari AI; ketikan pemilik tidak ditimpa oleh isian yang tidak terbaca
+  const put = (f, value, empty = "") => {
+    if (value) {
+      f.input.value = value;
+      auto.set(f, value);
+    } else if (auto.get(f) === f.input.value) f.input.value = empty;   // sisa dari file sebelumnya
+    f.input.dispatchEvent(new Event("filled"));
+  };
+  /** Admin di bukti transfer dibayar pengirim, bukan potongan pemasukan (sama dengan drafts.set_type). */
+  const dropSenderFee = () => {
+    const a = parseAmount(amount.input.value), d = deducted();
+    if (a === null || !d || printed === a - d) return;
+    deduction.input.value = note.input.value = "";
+    deduction.input.dispatchEvent(new Event("filled"));
+  };
   const file = field("f-file", "Isi dari struk (opsional)",
     { type: "file", accept: "image/jpeg,image/png,image/webp,application/pdf" });
   const fileMsg = el("span", { class: "hint", role: "status", text: FILE_HINT });
@@ -162,37 +182,44 @@ function openForm(item) {
   file.input.addEventListener("change", async () => {
     const chosen = file.input.files[0];
     if (!chosen) return;
-    const token = ++reading;
+    reading?.abort();
+    const mine = reading = new AbortController();
+    const unlock = () => { fields.inert = save.disabled = false; };
+    sourceHash = printed = null;
+    hints = [];
     fileErr.textContent = "";
     notes.replaceChildren();
     if (chosen.size > MAX_FILE) {
       fileErr.textContent = "File ini lebih dari 10 MB.";
       fileMsg.textContent = FILE_HINT;
+      unlock();
       return;
     }
-    fileMsg.textContent = "Membaca file… bisa sampai satu menit.";
+    fileMsg.textContent = "Membaca file… biasanya kurang dari satu menit.";
     fields.inert = save.disabled = true;
     try {
-      const r = await api("/api/receipt", { file: chosen });
-      if (token !== reading) return;
-      type = r.type;
+      const r = await api("/api/receipt", { file: chosen, signal: mine.signal });
+      if (mine !== reading) return;
+      if (r.type || !picked) type = r.type;
       sourceHash = r.source_hash;
-      at.input.value = r.occurred_at;
-      desc.input.value = r.description;
-      amount.input.value = r.amount ? amountText(r.amount) : "";
-      deduction.input.value = r.deduction ? amountText(r.deduction) : "";
-      note.input.value = r.deduction_note || "";
-      for (const f of [amount, deduction]) f.input.dispatchEvent(new Event("filled"));
+      printed = r.printed_total;
+      hints = r.notes;
+      put(at, r.occurred_at, wibNow());
+      put(desc, r.description);
+      put(amount, r.amount && amountText(r.amount));
+      put(deduction, r.deduction && amountText(r.deduction));
+      put(note, r.deduction_note);
+      if (!r.type && type === "in") dropSenderFee();
+      picked = false;
       err.textContent = "";
       refresh();
       fileMsg.textContent = "Form sudah diisi dari file. Cek dulu, lalu tekan Simpan.";
-      notes.replaceChildren(...r.notes.map((text) => el("li", { text })));
     } catch (e) {
-      if (token !== reading) return;
+      if (mine !== reading) return;
       fileErr.textContent = errorText(e);
       fileMsg.textContent = FILE_HINT;
     } finally {
-      if (token === reading) fields.inert = save.disabled = false;
+      if (mine === reading) unlock();
     }
   });
 
@@ -209,7 +236,11 @@ function openForm(item) {
     // catatan tanpa potongan tidak disimpan, jadi kotaknya baru aktif setelah ada potongan
     note.input.disabled = !(d > 0);
     noteHint.textContent = d > 0 ? "" : `Isi ${type === "in" ? "potongan" : "admin / tambahan"} dulu.`;
-    sum.textContent = type === null || a === null || d === null ? "—" : formatRp(total(type, a, d));
+    const count = type === null || a === null || d === null ? null : total(type, a, d);
+    const list = hints.filter((h) => type === null || !h.startsWith("Pilih "));
+    if (printed !== null && count !== null && count !== printed) list.push(`Total di struk ${formatRp(printed)}, hitungan ${formatRp(count)}`);
+    notes.replaceChildren(...list.map((text) => el("li", { text })));
+    sum.textContent = count === null ? "—" : formatRp(count);
   }
   for (const f of [amount, deduction]) {
     let before = f.input.value;
@@ -239,7 +270,7 @@ function openForm(item) {
     }
     err.textContent = "";
     busy(save, "Menyimpan…", async () => {
-      cancel.disabled = true;
+      cancel.disabled = file.input.disabled = true;
       try {
         const saved = await send(item ? `/api/transactions/${item.id}` : "/api/transactions", {
           method: item ? "PUT" : "POST",
@@ -259,7 +290,7 @@ function openForm(item) {
         if (at.input.value) go(at.input.value.slice(0, 7));   // bulan tempat transaksi itu akan muncul
         else load();
       } finally {
-        cancel.disabled = false;
+        cancel.disabled = file.input.disabled = false;
       }
     });
   };
@@ -276,6 +307,7 @@ function openForm(item) {
     el("div", { class: "modal-actions" }, cancel, save));
   refresh();
   const box = openDialog("tx-modal", title, form);
+  box.addEventListener("close", () => reading?.abort());
 }
 
 function confirmDelete(item) {

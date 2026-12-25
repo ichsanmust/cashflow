@@ -3,15 +3,11 @@ from datetime import datetime
 
 import pytest
 
-from cashflow.ai import receipt
 from cashflow.ai.llm import LLMError, LLMResult
-from cashflow.ai.receipt import NotConfigured, ReadFailed, Receipt, parse, read
-from cashflow.settings_store import AppSettings
+from cashflow.ai.receipt import ReadFailed, Receipt, parse, read
 from cashflow.timeutil import wib_ts
 from conftest import NOW
 
-SETTINGS = AppSettings(ai_kind="openai", ai_base_url="https://ai.example.com/v1/chat/completions", ai_model="m",
-                       ai_api_key="sk-rahasia-123")
 GOOD = '{"jenis":"belanja","keterangan":"Kopi","nilai":25000}'
 
 
@@ -108,7 +104,7 @@ def test_parse_rejects(text):
 
 async def test_read_sends_images_and_date():
     fake = FakeClient([GOOD])
-    r = await read(SETTINGS, [b"img"], NOW, client=fake)
+    r = await read(fake, "m", [b"img"], NOW)
     assert (r.tx_type, r.amount, fake.calls) == ("out", 25_000, 1)
     model, system, user, images = fake.seen
     assert model == "m" and images == [b"img"]
@@ -118,27 +114,15 @@ async def test_read_sends_images_and_date():
 @pytest.mark.parametrize("first", ["bukan json", LLMError("LLM HTTP 500")])
 async def test_retry_succeeds(first):
     fake = FakeClient([first, GOOD])
-    assert (await read(SETTINGS, [b"x"], NOW, client=fake)).amount == 25_000
+    assert (await read(fake, "m", [b"x"], NOW)).amount == 25_000
 
 
 @pytest.mark.parametrize("bad", ["bukan json", LLMError("LLM HTTP 500")])
 async def test_retries_once_then_fails(bad):
     fake = FakeClient([bad, bad])
     with pytest.raises(ReadFailed):
-        await read(SETTINGS, [b"x"], NOW, client=fake)
+        await read(fake, "m", [b"x"], NOW)
     assert fake.calls == 2
-
-
-@pytest.mark.parametrize("missing", ["ai_base_url", "ai_model", "ai_api_key"])
-async def test_not_configured(missing):
-    st = AppSettings(**{**SETTINGS.__dict__, missing: ""})
-    with pytest.raises(NotConfigured):
-        await read(st, [b"x"], NOW, client=FakeClient([]))
-
-
-def test_client_matches_kind():
-    assert type(receipt.make_client(SETTINGS)).__name__ == "LLMClient"
-    assert type(receipt.make_client(AppSettings(**{**SETTINGS.__dict__, "ai_kind": "anthropic"}))).__name__ == "AnthropicClient"
 
 
 @pytest.mark.parametrize("kind,want", [("belanja", "out"), ("Slip Gaji", "in"), ("transfer", None), ("lain", None), (5, None)])
