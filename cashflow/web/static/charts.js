@@ -16,14 +16,23 @@ function barPath(x, base, w, h) {
 }
 
 /** Garis sumbu dari bawah ke atas, berjarak bulat (1, 2, 2.5, 5) dan selalu memuat nol. Sisa bisa minus. */
-function ticks(values) {
+function ticks(values, parts = 4) {
   const low = Math.min(0, ...values), high = Math.max(0, ...values);
-  const raw = Math.max(4, high - low) / 4;
+  const raw = Math.max(4, high - low) / parts;
   const pow = 10 ** Math.floor(Math.log10(raw));
   const step = pow * [1, 2, 2.5, 5, 10].find((m) => m * pow >= raw);
   const first = Math.floor(low / step);
-  const last = low < 0 ? Math.ceil(high / step) : 4;
+  const last = low < 0 ? Math.ceil(high / step) : parts;
   return Array.from({ length: last - first + 1 }, (_, i) => (first + i) * step);
+}
+
+/** Batas dan garis sumbu. `room`: ruang kosong di luar nilai terjauh, 0.3 berarti nilai 10 bersumbu sampai 13. */
+function axis(values, room) {
+  const wide = values.map((v) => v * (1 + room));
+  const marks = ticks(wide, room ? 6 : 4);
+  const min = Math.min(0, ...wide), max = Math.max(0, ...wide);
+  if (!room || min === max) return { marks, min: marks[0], max: marks[marks.length - 1] };
+  return { marks: marks.filter((v) => v >= min && v <= max), min, max };
 }
 
 export function hideTips() {
@@ -97,8 +106,7 @@ export function drawChart(host, { type, label, points, shown = ["in", "out"] }) 
   const left = 52, right = 8, top = 12, bottom = 24;
   const base = height - bottom;
   const scale = shown.length ? shown : ["in", "out"];   // semua garis dimatikan: sumbunya tetap
-  const marks = ticks(points.flatMap((p) => scale.map((cls) => p[cls])));
-  const min = marks[0], max = marks[marks.length - 1];
+  const { marks, min, max } = axis(points.flatMap((p) => scale.map((cls) => p[cls])), type === "line" ? 0.3 : 0);
   const band = (width - left - right) / points.length;
   const x = (i) => left + band * (i + 0.5);
   const y = (v) => base - ((v - min) / (max - min)) * (base - top);
