@@ -61,6 +61,7 @@ def test_validate():
     assert v("in", NOW, "gaji", 100, 100) == []
     assert v("out", NOW, "x", 100, 101) == []
     assert v("out", NOW, "x", 0) == ["Nilai harus lebih dari 0"]
+    assert v("out", NOW, None, 1) == ["Keterangan wajib diisi"]
     assert v("out", NOW, " ", 1) == ["Keterangan wajib diisi"]
     assert v("out", NOW, "x", 1, -1) == ["Potongan tidak boleh negatif"]
     assert v("lain", NOW, "x", 1) == ["Tipe harus pemasukan atau pengeluaran"]

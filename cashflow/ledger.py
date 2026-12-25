@@ -48,9 +48,10 @@ def validate(tx: TxInput) -> list[str]:
         out.append("Tipe harus pemasukan atau pengeluaran")
     if type(tx.occurred_ts) is not int or not _MIN_TS <= tx.occurred_ts < _MAX_TS:
         out.append(f"Waktu harus antara tahun {MIN_YEAR} dan {MAX_YEAR}")
-    if not tx.description.strip():
+    description = (tx.description or "").strip()
+    if not description:
         out.append("Keterangan wajib diisi")
-    elif len(tx.description.strip()) > TEXT_MAX:
+    elif len(description) > TEXT_MAX:
         out.append(f"Keterangan maksimal {TEXT_MAX} karakter")
     amount = _amount_problem("Nilai", tx.amount, 1, "Nilai harus lebih dari 0")
     deduction = _amount_problem("Potongan", tx.deduction, 0, "Potongan tidak boleh negatif")
@@ -71,6 +72,7 @@ def _apply(t: Transaction, tx: TxInput, now: int) -> None:
     t.description = tx.description.strip()
     t.amount = tx.amount
     t.deduction = tx.deduction
+    # catatan tanpa potongan tidak punya arti, jadi tidak disimpan
     t.deduction_note = ((tx.deduction_note or "").strip() or None) if tx.deduction else None
     t.updated_ts = now
 

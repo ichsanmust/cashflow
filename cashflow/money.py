@@ -4,7 +4,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 MAX_AMOUNT = 999_999_999_999
 _UNIT = {"rb": 1_000, "ribu": 1_000, "k": 1_000, "jt": 1_000_000, "juta": 1_000_000}
-_SPLIT = re.compile(r"(?:rp\.?\s*)?([0-9][0-9.,]*?)\s*(rb|ribu|k|jt|juta)?", re.IGNORECASE)
+_SPLIT = re.compile(r"(?:(?:rp\.?|idr)\s*)?([0-9][0-9.,]*?)(?:[.,]-)?\s*(rb|ribu|k|jt|juta)?(?:\s*rupiah)?", re.IGNORECASE)
 _PLAIN = re.compile(r"[0-9]+(?:[.,][0-9]{1,2})?")
 _GROUPED = (re.compile(r"([1-9][0-9]{0,2}(?:\.[0-9]{3})+)(?:,([0-9]{1,2}))?"),   # 1.250.000,50
             re.compile(r"([1-9][0-9]{0,2}(?:,[0-9]{3})+)(?:\.([0-9]{1,2}))?"))   # 1,250,000.50
@@ -31,8 +31,8 @@ def parse_amount(text: str) -> int:
         value = _number(m[1])
     if value is None:
         raise ValueError("Nilai tidak dikenali. Contoh: 25000, 25.000, 25rb, 1,5jt")
-    result = int(value.quantize(Decimal(1), rounding=ROUND_HALF_UP))
-    if result > MAX_AMOUNT:
+    # batas diperiksa juga sebelum dibulatkan: quantize gagal pada angka yang sangat panjang
+    if value > MAX_AMOUNT + 1 or (result := int(value.quantize(Decimal(1), rounding=ROUND_HALF_UP))) > MAX_AMOUNT:
         raise ValueError(f"Nilai maksimal {format_rp(MAX_AMOUNT)}")
     return result
 
