@@ -86,7 +86,7 @@ function render(data, known = null) {
 }
 
 /** Ada kabar dari server: ganti daftarnya di tempat, dan tandai baris yang baru atau berubah. */
-async function refresh() {
+async function refresh(tries = 0) {
   if (!view.data) return load();
   const token = ++view.token;
   try {
@@ -95,7 +95,9 @@ async function refresh() {
     const known = new Set(view.data.items.map((item) => JSON.stringify(item)));
     view.data = data;
     render(data, known);
-  } catch { /* daftar lama tetap tampil; dicoba lagi saat tersambung kembali */ }
+  } catch {   // daftar lama tetap tampil
+    if (tries < 3) setTimeout(() => { if (token === view.token) refresh(tries + 1); }, 5000);
+  }
 }
 
 async function load() {
@@ -382,7 +384,7 @@ $("next").addEventListener("click", () => go(shift(view.month, 1)));
 
 catchFiles({ zone: () => view.zone, open: () => openForm(null) });
 
-live("transactions", refresh);
-live("sync", refresh);
+live("transactions", () => refresh());
+live("sync", () => refresh());
 initShell();
 load();

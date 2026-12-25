@@ -15,6 +15,8 @@ log = logging.getLogger(__name__)
 CLOSE_UNAUTHORIZED = 4401
 CLOSE_BAD_ORIGIN = 4403
 
+HEARTBEAT_S = 25   # browser menganggap sambungan mati bila lebih dari semenit tanpa kabar
+
 router = APIRouter()
 
 
@@ -26,7 +28,14 @@ def _authorized(ws: WebSocket) -> bool:
 async def _pump(ws: WebSocket, queue: asyncio.Queue, scope: anyio.CancelScope) -> None:
     try:
         while True:
-            await ws.send_json(await queue.get())
+            try:
+                message = await asyncio.wait_for(queue.get(), HEARTBEAT_S)
+            except TimeoutError:
+                if not await asyncio.to_thread(_authorized, ws):   # logout, ganti password, atau login kedaluwarsa
+                    await ws.close(CLOSE_UNAUTHORIZED)
+                    break
+                message = {"type": "ping", "data": None}
+            await ws.send_json(message)
     except Exception as e:   # browser hilang saat dikirimi
         log.debug("ws berhenti: %s", type(e).__name__)
     scope.cancel()

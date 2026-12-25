@@ -127,9 +127,10 @@ export function live(type, fn) {
 }
 
 const CLOSE_UNAUTHORIZED = 4401;
+const SILENT_MS = 60000;   // server mengirim ping tiap 25 detik
 
 function connectLive(badge) {
-  let ws, delay = 1000, timer;
+  let ws, delay = 1000, timer, heard = 0;
   const tell = (type, data) => { for (const fn of [...(listeners.get(type) || [])]) fn(data); };
   const paint = (on) => {
     badge.classList.toggle("on", on);
@@ -137,9 +138,12 @@ function connectLive(badge) {
   };
   function open() {
     clearTimeout(timer);
+    ws?.close();
+    heard = Date.now();
     const mine = ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
     ws.addEventListener("message", (ev) => {
       if (mine !== ws) return;
+      heard = Date.now();
       const msg = JSON.parse(ev.data);
       if (msg.type === "ready") {
         delay = 1000;
@@ -155,8 +159,15 @@ function connectLive(badge) {
       delay = Math.min(delay * 2, 15000);
     });
   }
-  // iPhone memutus sambungan saat layar terkunci: sambung lagi begitu halaman dilihat
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && ws.readyState > WebSocket.OPEN) open(); });
+  const reopen = () => {
+    paint(false);
+    open();
+  };
+  // Sesudah layar terkunci atau pindah jaringan, sambungan bisa mati tanpa browser menyadarinya.
+  const check = (limit) => { if (ws.readyState > WebSocket.OPEN || Date.now() - heard > limit) reopen(); };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) check(SILENT_MS / 2); });
+  window.addEventListener("online", reopen);
+  setInterval(() => { if (ws.readyState <= WebSocket.OPEN) check(SILENT_MS); }, 10000);
   open();
 }
 

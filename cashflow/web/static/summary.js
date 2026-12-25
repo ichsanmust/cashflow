@@ -130,7 +130,7 @@ function render() {
 }
 
 /** Ada kabar dari server: ganti angkanya di tempat, tanpa mengosongkan halaman dulu. */
-async function refresh() {
+async function refresh(tries = 0) {
   if (!view.data) return load();
   const token = ++view.token;
   try {
@@ -138,7 +138,9 @@ async function refresh() {
     if (token !== view.token || JSON.stringify(data) === JSON.stringify(view.data)) return;
     view.data = data;
     render();
-  } catch { /* angka lama tetap tampil; dicoba lagi saat tersambung kembali */ }
+  } catch {   // angka lama tetap tampil
+    if (tries < 3) setTimeout(() => { if (token === view.token) refresh(tries + 1); }, 5000);
+  }
 }
 
 async function load() {
@@ -172,7 +174,7 @@ new ResizeObserver(([entry]) => {
   if (w && w !== lastWidth) { lastWidth = w; renderChart(); }
 }).observe($("chart"));
 
-live("transactions", refresh);
-live("sync", refresh);
+live("transactions", () => refresh());
+live("sync", () => refresh());
 initShell();
 load();

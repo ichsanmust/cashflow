@@ -152,7 +152,7 @@ Token, chat ID, dan API key tidak pernah dikirim balik ke browser. Token dan API
 
 ## 8. Impor data lama **[U]**
 
-Pemilik mengunduh spreadsheet sebagai Excel (.xlsx) atau CSV dan mengunggahnya di Setting; bila Excel-nya punya beberapa sheet, sheet yang judul kolomnya cocok dipilih otomatis dan bisa diganti. File hanya diproses di memori dan tidak disimpan. Halaman menampilkan pratinjau, pencocokan kolom, pilihan format tanggal (hari/bulan atau bulan/hari), jumlah baris yang siap, dan baris yang bermasalah beserta alasannya. Data baru masuk setelah pemilik menekan **Impor**.
+Pemilik mengunduh spreadsheet sebagai Excel (.xlsx) atau CSV dan mengunggahnya di Setting; bila Excel-nya punya beberapa sheet, sheet yang judul kolomnya cocok dipilih otomatis dan bisa diganti. Sel Excel yang berisi pecahan (125.999 yang diketik sebagai ribuan di sheet berbahasa Inggris) ditolak dan dilaporkan, bukan ditebak; kolom waktu yang mencampur tanggal asli dan teks diberi peringatan. File hanya diproses di memori dan tidak disimpan. Halaman menampilkan pratinjau, pencocokan kolom, pilihan format tanggal (hari/bulan atau bulan/hari), jumlah baris yang siap, dan baris yang bermasalah beserta alasannya. Data baru masuk setelah pemilik menekan **Impor**.
 
 Baris bermasalah dilewati dan dilaporkan. Baris yang sudah ada di database dengan waktu, tipe, keterangan, dan nilai yang sama juga dilewati, jadi file aman diunggah ulang. Baris kembar di dalam file yang sama tetap masuk semua.
 

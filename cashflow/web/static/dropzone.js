@@ -107,6 +107,7 @@ export function dropzone({ id, label, accept, hint, onFile, onCancel }) {
     progress: progress.set,
     done(text) {
       state("done");
+      err.textContent = "";
       sub.textContent = text;
     },
     fail(text) {
@@ -114,7 +115,7 @@ export function dropzone({ id, label, accept, hint, onFile, onCancel }) {
       err.textContent = text;
     },
     take(files) {
-      if (files.length > 1) zone.fail("Satu file saja setiap kali.");
+      if (files.length > 1) err.textContent = "Satu file saja setiap kali.";   // pekerjaan yang sedang jalan tidak diganggu
       else onFile(files[0]);
     },
     ready: () => !input.disabled && input.isConnected &&

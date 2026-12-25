@@ -37,6 +37,7 @@ MAX_ROWS = 100_000
 _MAX_UNZIPPED = 60 * 1024 * 1024   # file Excel adalah zip: yang kecil bisa mengembang sangat besar
 _MAX_COLS = 60
 _BATCH = 500
+_LAST_ROW = 1_048_576   # batas Excel; nomor baris yang lebih besar hanya ada di file rusak
 _HEADER_ROWS = 10   # judul kolom dicari di baris-baris pertama sheet
 _CLOCK = r"(?:[T\s]+([0-9]{1,2})[:.]([0-9]{2})(?:[:.]([0-9]{2}))?\s*([ap]m)?)?"
 _DATE = re.compile(r"([0-9]{1,2})[/.-]([0-9]{1,2})[/.-]([0-9]{4}|[0-9]{2})" + _CLOCK, re.IGNORECASE)
@@ -61,6 +62,9 @@ class Table:
     rows: list[tuple[int, list[str]]]   # nomor baris di spreadsheet, isi sel; baris kosong tidak ikut
     sheets: list[str] = field(default_factory=list)   # hanya Excel
     sheet: int = 0
+    # hanya Excel, kuncinya (nomor baris, nomor kolom):
+    not_money: dict[tuple[int, int], str] = field(default_factory=dict)   # angka yang tidak boleh dipakai sebagai nilai
+    dates: set[tuple[int, int]] = field(default_factory=set)   # sel tanggal asli, bukan teks
 
 
 def _no_progress(text: str, done: int | None = None, total: int | None = None) -> None:
@@ -103,28 +107,45 @@ def _cell_text(cell) -> str:
     if isinstance(v, date):
         return f"{v:%Y-%m-%d}"
     if isinstance(v, float):
-        return str(int(v)) if v.is_integer() else f"{v:.2f}"
+        return str(round(v)) if _whole(v) else f"{v:.15g}"
     return str(v)
 
 
-def _complete(headers: list[str]) -> bool:
+def _whole(v: float) -> bool:
+    return abs(v - round(v)) < 1e-6   # selisih sekecil ini hanya sisa hitungan komputer
+
+
+def _not_money(cell) -> str | None:
+    """Di sheet berbahasa Inggris, 125.999 yang diketik sebagai ribuan tersimpan sebagai pecahan: tolak, jangan ditebak."""
+    v = cell.value
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v == 0:
+        return None
+    if isinstance(v, float) and not _whole(v):
+        return f'berisi pecahan: "{v:.15g}"'
+    if re.search(r"\.0{3}", cell.number_format or ""):   # 125 tampil sebagai 125.000
+        return f'tampil dengan 3 angka desimal, isi sebenarnya "{_cell_text(cell)}"'
+    return None
+
+
+def _known(headers: list[str]) -> int:
+    """Berapa kolom wajib yang dikenali."""
     found = guess_columns(headers)
-    return all(found[f] is not None for f in REQUIRED)
+    return sum(found[f] is not None for f in REQUIRED)
 
 
 def _header_row(ws) -> tuple[int, list[str], bool] | None:
     """Nomor baris judul, isinya, dan apakah semua kolom wajib dikenali."""
-    first = None
+    best, most = None, -1
     for n, row in enumerate(ws.iter_rows(max_row=_HEADER_ROWS, max_col=_MAX_COLS), 1):
         cells = [clean(_cell_text(c)) for c in row]
         while cells and not cells[-1]:
             cells.pop()
         if len(cells) < 2:
             continue
-        if _complete(cells):
-            return n, cells, True
-        first = first or (n, cells, False)
-    return first
+        known = _known(cells)
+        if known > most:
+            best, most = (n, cells, known == len(REQUIRED)), known
+    return best
 
 
 def from_excel(data: bytes, sheet: int | None = None, progress=_no_progress) -> Table:
@@ -164,17 +185,24 @@ def _read_excel(data: bytes, sheet: int | None, progress) -> Table:
         at = next((i for i in found if heads[i][2]), found[0])
         start, headers, _ = heads[at]
         total = sizes[at] if sizes[at] and sizes[at] > start else None
-        rows = []
+        t = Table(headers, [], [ws.title for ws in sheets], at)
         for n, row in enumerate(sheets[at].iter_rows(max_col=len(headers)), 1):   # kolom di luar judul tidak dibaca
             if n % 200 == 0:
                 progress("Membaca file", min(n, total) if total else None, total)
+            if n > _LAST_ROW:
+                raise Problem(_BROKEN)
             if n <= start:
                 continue
             cells = [_cell_text(c) for c in row]
             if any(c.strip() for c in cells):
-                rows.append((n, cells))
-                _limit(len(rows))
-        return Table(headers, rows, [ws.title for ws in sheets], at)
+                t.rows.append((n, cells))
+                _limit(len(t.rows))
+                for i, c in enumerate(row):
+                    if isinstance(c.value, date):
+                        t.dates.add((n, i))
+                    elif why := _not_money(c):
+                        t.not_money[n, i] = why
+        return t
     finally:
         wb.close()
 
@@ -275,6 +303,16 @@ def _order_warning(dates: list[tuple[int, str]], order: str) -> str | None:
     return None
 
 
+def _mixed_warning(t: Table, column: int, dates: list[tuple[int, str]]) -> str | None:
+    """05/01 yang diketik di sheet berbahasa Inggris menjadi tanggal 1 Mei, sedangkan 13/01 tetap teks."""
+    real = next((n for n, _ in dates if (n, column) in t.dates), None)
+    text = next((n for n, value in dates if (n, column) not in t.dates and _DATE.fullmatch(value)), None)
+    if real is None or text is None:
+        return None
+    return (f"Kolom waktu mencampur tanggal asli (misalnya baris {real}) dan tanggal berupa teks (misalnya baris {text}). "
+            "Hari dan bulan di tanggal asli bisa sudah tertukar di spreadsheet; periksa sebelum mengimpor.")
+
+
 def _row(cell, order: str) -> tuple[TxInput | None, str]:
     """Satu baris menjadi transaksi, atau None beserta semua alasannya."""
     problems, tx = [], TxInput("", 0, cell("description"), 0, 0, cell("deduction_note") or None)
@@ -338,6 +376,11 @@ def plan(s: Session, t: Table, columns: dict, date_order: str, progress=_no_prog
         if any(c.strip() for c in row[len(t.headers):]):   # "25,000" tanpa tanda kutip terbelah menjadi dua kolom
             bad.append((number, "Jumlah kolom lebih banyak daripada judulnya"))
             continue
+        wrong = [f"{FIELDS[f]}: {t.not_money[number, columns[f]]}" for f in ("amount", "deduction")
+                 if (number, columns.get(f)) in t.not_money]
+        if wrong:
+            bad.append((number, "; ".join(wrong)))
+            continue
         tx, why = _row(cell, date_order)
         if tx is None:
             bad.append((number, why))
@@ -358,7 +401,7 @@ def plan(s: Session, t: Table, columns: dict, date_order: str, progress=_no_prog
             known[_key(tx)] -= 1
         else:
             ready.append(tx)
-    warnings = [w for w in [_order_warning(dates, date_order)] if w]
+    warnings = [w for w in [_order_warning(dates, date_order), _mixed_warning(t, columns["time"], dates)] if w]
     if tiny:
         warnings.append(f"{len(tiny)} baris bernilai di bawah {format_rp(_TINY)}, misalnya baris {tiny[0][0]}: "
                         f"{format_rp(tiny[0][1])}. Periksa format angka di spreadsheet.")

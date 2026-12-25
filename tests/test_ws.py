@@ -106,3 +106,14 @@ async def test_slow_browser_is_told_to_reload():
     hub.publish("transactions")
     await asyncio.sleep(0)
     assert queue.empty()
+
+
+def test_heartbeat_and_logout(client, monkeypatch):
+    monkeypatch.setattr("cashflow.web.ws.HEARTBEAT_S", 0.05)
+    with client.websocket_connect("/ws") as ws:
+        assert [ws.receive_json()["type"] for _ in range(2)] == ["ready", "ping"]
+        client.post("/api/logout", json={})
+        with pytest.raises(WebSocketDisconnect) as e:
+            for _ in range(50):
+                ws.receive_json()
+        assert e.value.code == 4401

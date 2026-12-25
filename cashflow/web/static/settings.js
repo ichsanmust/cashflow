@@ -408,6 +408,7 @@ function paintColumns({ headers, sheets, sheet }) {
   $("import-columns").replaceChildren(
     ...(sheets.length > 1 ? [choice("import-sheet", "Sheet", sheets.map((name, i) => [String(i), name]), String(sheet), (v) => {
       Object.assign(imp, { sheet: Number(v), columns: null, chosen: null });   // kolom sheet lain ditebak lagi
+      for (const other of $("import-columns").querySelectorAll("select:not(#import-sheet)")) other.disabled = true;
       preview();
     })] : []),
     ...IMPORT_FIELDS.map(([field, label]) => choice(`col-${field}`, label, options, String(imp.columns[field] ?? ""), (v) => {

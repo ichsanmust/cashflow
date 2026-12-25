@@ -280,3 +280,40 @@ def test_progress_reaches_the_end(session):
     commit(session, p, NOW, lambda *a: seen.append(a))
     assert {a[0] for a in seen} == {"Membaca file", "Memeriksa baris", "Menyimpan transaksi"}
     assert ("Memeriksa baris", 1200, 1200) in seen and seen[-1] == ("Menyimpan transaksi", 1200, 1200)
+
+
+@pytest.mark.parametrize("value,fmt,ok", [
+    (125.999, "General", None), (1234.996, "General", None), (65.999, "General", None), (0.5, "General", None),
+    (125, "0.000", None), (125.0, "#,##0.000", None), (65000.0000001, "#,##0", 65_000), (65000, "#,##0.00", 65_000), (65000, "#,##0", 65_000)])
+def test_excel_amounts_are_never_guessed(session, value, fmt, ok):
+    wb = Workbook()
+    wb.active.append(HEAD)
+    wb.active.append([datetime(2025, 1, 1, 5), value, "Masuk", 3.5])
+    wb.active["B2"].number_format = fmt
+    out = BytesIO()
+    wb.save(out)
+    p = importer.plan(session, open_file(out.getvalue()), guess_columns(HEAD), "dmy")
+    if ok:
+        assert [(t.amount, t.description) for t in p.ready] == [(ok, "3.5")]
+    else:
+        assert p.ready == [] and p.bad[0][1].startswith("Nilai: ")
+
+
+def test_mixed_real_and_text_dates_warn(session):
+    def warnings(*dates):
+        t = open_file(xlsx(HEAD, *[[d, 5000, "Masuk", "x"] for d in dates]))
+        return importer.plan(session, t, guess_columns(HEAD), "dmy").warnings
+    mixed = warnings(datetime(2025, 5, 1), "13/01/2025", "31/01/2025")
+    assert len(mixed) == 1 and "baris 2" in mixed[0] and "baris 3" in mixed[0]
+    assert warnings(datetime(2025, 5, 1), datetime(2025, 5, 2)) == [] == warnings("13/01/2025")
+
+
+def test_title_row_is_not_taken_as_header():
+    head = ["Timestamp", "Rp", "Tipe", "Keterangan"]
+    assert open_file(xlsx(["Laporan", 2025], head, ["01/01/2025", 5, "Masuk", "x"])).headers == head
+
+
+def test_impossible_row_numbers_stop(monkeypatch):
+    monkeypatch.setattr(importer, "_LAST_ROW", 5)
+    with pytest.raises(ValueError, match="tidak bisa dibaca"):
+        open_file(xlsx(HEAD, *[[]] * 8, ["01/01/2025", 5, "Masuk", "x"]))
