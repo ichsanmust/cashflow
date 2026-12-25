@@ -386,7 +386,7 @@ sleep 8
 curl -s http://127.0.0.1:8003/api/health; echo
 ```
 
-Update berikutnya memakai langkah update biasa. **Bila tadi migrasinya diturunkan**, jalankan `sudo -u cashflow .venv/bin/python -m alembic upgrade <revisi_baru>` sesudah `pip install` dan sebelum `db.py apply`: file struktur di `database/update/` sudah tercatat pernah jalan, jadi `db.py apply` tidak mengulanginya.
+Update berikutnya memakai langkah update biasa; `git switch main` di sana mengembalikan kode ke branch utama. **Bila tadi migrasinya diturunkan**, jalankan `sudo -u cashflow .venv/bin/python -m alembic upgrade <revisi_baru>` sesudah `pip install` dan sebelum `db.py apply`: file struktur di `database/update/` sudah tercatat pernah jalan, jadi `db.py apply` tidak mengulanginya.
 
 ---
 

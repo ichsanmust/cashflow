@@ -194,6 +194,10 @@ def test_rerun_keeps_deploy_key_and_rollback_is_documented(doc):
     for part in ("git switch --detach", "alembic downgrade", "git switch main"):
         assert part in back
     assert back.index("alembic downgrade") < back.index("git switch --detach")
+    assert back.index("alembic current") < back.index("alembic downgrade")
+    update = next(b for b in bash_blocks(t) if "git pull --ff-only" in b)
+    # versi yang dicatat harus versi yang sedang jalan, jadi dicatat sebelum pindah branch
+    assert update.index("cd /opt/cashflow") < update.index("rev-parse") < update.index("git switch main") < update.index("git pull")
 
 
 def test_existing_vps_backup_is_tested_once():
