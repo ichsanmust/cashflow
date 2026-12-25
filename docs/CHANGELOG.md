@@ -41,6 +41,7 @@ git log --oneline -- cashflow/auth.py
 
 ### Fitur
 
+- `306c0bb` Chart Performa per tahun punya garis Sisa yang juga bisa dimatikan; sumbunya turun ke bawah nol bila Sisa minus. Deploy: belum
 - `dbb4c7f` Resume punya chart garis Performa per tahun: semua tahun dalam satu chart, garis Masuk dan Keluar bisa dimatikan. Perlu restart aplikasi. Deploy: lokal sejak 2026-12-25; VPS belum
 - `dbb4c7f` Export CSV per tahun di Resume, dengan kolom yang sama seperti impor; mengimpornya lagi tidak menggandakan data. Perlu restart aplikasi. Deploy: lokal sejak 2026-12-25; VPS belum
 - `de5bcf9` Tombol mata di topbar mengganti semua angka uang di halaman dengan bintang; pilihannya diingat di perangkat itu. Isian form tetap memakai angka asli. Deploy: lokal sejak 2026-12-25; VPS belum
