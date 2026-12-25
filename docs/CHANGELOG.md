@@ -41,6 +41,7 @@ git log --oneline -- cashflow/auth.py
 
 ### Fitur
 
+- `de5bcf9` Tombol mata di topbar mengganti semua angka uang di halaman dengan bintang; pilihannya diingat di perangkat itu. Isian form tetap memakai angka asli. Deploy: belum
 - `0affc57` Ikon baru di menu dan tab browser: dompet emas di latar hitam. Deploy: belum
 - `8e3950f` Transaksi bisa disaring: Semua, Pemasukan, atau Pengeluaran, dengan jumlahnya. Total di atas tetap total sebulan. Deploy: lokal sejak 2026-12-25; VPS belum
 - `8e3950f` Tabel, chart, dan kartu bulan berjalan menampilkan lingkaran berputar selama datanya dimuat. Deploy: lokal sejak 2026-12-25; VPS belum
