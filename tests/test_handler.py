@@ -492,3 +492,119 @@ async def test_transfer_is_saved_only_after_choosing_the_type(session_factory, b
     await bot.tap(1000, "Pemasukan")
     await bot.tap(1000, "Simpan")
     assert [(t.tx_type, t.amount) for t in bot.rows(Transaction)] == [("in", 50_000)]
+
+
+async def test_card_left_behind_is_redrawn_when_telegram_recovers(bot):
+    await bot.text("keluar 25rb makan")
+    card = max(bot.tg.chat)
+    tap = {"callback_query": {"id": "cb", "from": {"id": OWNER}, "data": "d:1:type:in",
+                              "message": {"message_id": card, "chat": {"id": OWNER, "type": "private"}}}}
+    bot.tg.fail = [("edit", TelegramError(502, "putus"))]
+    with pytest.raises(TelegramError):
+        await bot.h.handle(tap)
+    assert bot.tg.last.startswith("Pengeluaran")
+    bot.h.wake.clear()
+    await bot.h.sorry(tap)   # poller menyerah setelah beberapa kali
+    assert bot.h.wake.is_set()
+    await bot.h.process_reading()
+    assert bot.tg.last.startswith("Pemasukan") and bot.rows(Draft)[0].undelivered is False
+
+
+async def test_skipped_typing_is_redrawn_too(bot):
+    await bot.text("keluar 25rb makan")
+    card = max(bot.tg.chat)
+    await bot.tap(card, "Ubah")
+    await bot.press(card, "d:1:f:amount")
+    typed = bot.msg(text="30rb")
+    bot.tg.fail = [("edit", TelegramError(502, "putus"))]
+    with pytest.raises(TelegramError):
+        await bot.h.handle(typed)
+    await bot.h.sorry(typed)
+    await bot.h.process_reading()
+    assert "Rp 30.000" in bot.tg.chat[card][0]
+
+
+async def test_other_card_does_not_hold_up_the_command(bot):
+    await bot.text("keluar 25rb makan")
+    first = max(bot.tg.chat)
+    await bot.press(first, "d:1:f:amount")
+    asking = bot.tg.chat[first][0]
+    bot.tg.fail = [("edit", TelegramError(502, "putus"))]
+    await bot.text("keluar 5rb parkir")
+    assert "parkir" in bot.tg.last and bot.tg.chat[first][0] == asking
+    await bot.h.process_reading()
+    assert bot.tg.chat[first][0] != asking
+
+
+async def test_redraw_ignores_cards_of_others_and_bad_data(bot):
+    await bot.text("keluar 25rb makan")
+    for data in ("d:99:save", "x", "d:1:save"):
+        await bot.h.sorry({"callback_query": {"id": "cb", "from": {"id": 5}, "data": data}})
+    assert bot.rows(Draft)[0].undelivered is False
+    await bot.h.sorry({"callback_query": {"id": "cb", "from": {"id": OWNER}, "data": "d:99:save"}})
+
+
+async def _slow_edit(bot, monkeypatch, before=None):
+    """Edit pertama tertahan di jaringan sampai `go`."""
+    go, real, held = asyncio.Event(), bot.tg.edit, []
+
+    async def edit(*a, **kw):
+        if not held:
+            held.append(1)
+            await go.wait()
+        await real(*a, **kw)
+    monkeypatch.setattr(bot.tg, "edit", edit)
+    with bot.sf() as s:
+        drafts.redraw(s, 1)
+    reader = asyncio.create_task(bot.h.process_reading())
+    while not held:
+        await asyncio.sleep(0.01)
+    return go, reader
+
+
+async def test_old_card_never_lands_after_the_new_one(bot, monkeypatch):
+    await bot.text("keluar 25rb makan")
+    card = max(bot.tg.chat)
+    go, reader = await _slow_edit(bot, monkeypatch)
+    tap = asyncio.create_task(bot.press(card, "d:1:save"))
+    while bot.rows(Draft)[0].status != "saved":
+        await asyncio.sleep(0.01)
+    await asyncio.sleep(0.05)
+    go.set()
+    await asyncio.gather(reader, tap)
+    assert "Simpan" not in [t for row in bot.tg.chat[card][1] for t, _ in row] and len(bot.rows(Transaction)) == 1
+
+
+async def test_new_mark_survives_an_older_delivery(bot, monkeypatch):
+    await bot.text("keluar 25rb makan")
+    card = max(bot.tg.chat)
+    await bot.press(card, "d:1:f:amount")
+    asking = bot.tg.chat[card][0]
+    go, reader = await _slow_edit(bot, monkeypatch)
+    other = asyncio.create_task(bot.text("keluar 5rb parkir"))
+    while bot.rows(Draft)[0].editing:
+        await asyncio.sleep(0.01)
+    await asyncio.sleep(0.05)
+    go.set()
+    await reader
+    bot.tg.fail = [("edit", TelegramError(502, "putus"))]
+    await other
+    await bot.h.process_reading()
+    assert bot.tg.chat[card][0] != asking and not any(d.undelivered for d in bot.rows(Draft))
+
+
+async def test_card_that_keeps_failing_lets_images_through(bot, monkeypatch):
+    await bot.text("keluar 25rb makan")
+    card, real = max(bot.tg.chat), bot.tg.edit
+
+    async def edit(chat_id, message_id, *a, **kw):
+        if message_id == card:
+            raise TelegramError(502, "putus")
+        await real(chat_id, message_id, *a, **kw)
+    monkeypatch.setattr(bot.tg, "edit", edit)
+    with bot.sf() as s:
+        drafts.redraw(s, 1)
+    with pytest.raises(TelegramError):
+        await bot.photo()
+    first, image = bot.rows(Draft)
+    assert first.undelivered and image.status == "open" and not image.undelivered

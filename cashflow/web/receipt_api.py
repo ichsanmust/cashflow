@@ -9,6 +9,7 @@ from starlette.requests import ClientDisconnect
 
 from cashflow import drafts
 from cashflow.ai import connections, images, receipt
+from cashflow.db import run_db
 from cashflow.events import Progress
 from cashflow.models import Draft
 from cashflow.timeutil import wib_datetime
@@ -50,8 +51,7 @@ async def post_receipt(request: Request):
     d = Draft(created_ts=now)
     drafts.take(d, r, source_hash)
     d.printed_total, d.time_guessed = None, False   # dua peringatan ini dibuat di form, mengikuti isian terakhir
-    with request.app.state.session_factory() as s:
-        notes = drafts.warnings(s, d)
+    notes = await run_db(request.app.state.session_factory, lambda s: drafts.warnings(s, d))
     if d.tx_type is None:
         notes.insert(0, "Pilih Pemasukan atau Pengeluaran")
     if d.amount is None:

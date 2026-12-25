@@ -2,7 +2,7 @@
 import { amountText, formatRp, groupInput, MAX_AMOUNT, parseAmount, tooLarge, total } from "/static/money.js";
 import { catchFiles, dropzone } from "/static/dropzone.js";
 import { infoIcon } from "/static/info.js";
-import { api, ApiError, busy, el, errorText, initShell, live, loadError, MONTHS, upload, wibNow } from "/static/shell.js";
+import { api, ApiError, busy, el, errorText, initShell, kept, live, loadError, MONTHS, upload, wibNow } from "/static/shell.js";
 
 const $ = (id) => document.getElementById(id);
 const asked = new URLSearchParams(location.search).get("month");
@@ -157,7 +157,8 @@ function field(id, label, attrs) {
 
 const FILE_HINT = "JPG, PNG, WebP, atau PDF, maksimal 10 MB. Dibaca AI, tidak disimpan.";
 
-function openForm(item) {
+/** `saved`: isian yang belum disimpan saat halaman terpaksa ditinggalkan (lihat keep). */
+function openForm(item, saved = null) {
   let type = item ? item.type : "out";
   const at = field("f-at", "Waktu (WIB)", { type: "datetime-local", min: "2000-01-01T00:00", max: "2099-12-31T23:59" });
   const desc = field("f-desc", "Keterangan", { type: "text", maxlength: "255" });
@@ -265,6 +266,11 @@ function openForm(item) {
     }
   }
 
+  const boxes = { at, desc, amount, deduction, note };
+  const keep = () => kept.set({ item, type, sourceHash, printed, senderFee, hints, readOnce, picked, saved_at: Date.now(),
+    auto: Object.entries(boxes).filter(([, f]) => auto.has(f)).map(([k, f]) => [k, auto.get(f)]),
+    values: Object.fromEntries(Object.entries(boxes).map(([k, f]) => [k, f.input.value])) });
+
   const deducted = () => (deduction.input.value.trim() ? parseAmount(deduction.input.value) : 0);
   function refresh() {
     for (const p of pills) {
@@ -283,6 +289,13 @@ function openForm(item) {
     if (printed !== null && count !== null && count !== printed) list.push(`Total di struk ${formatRp(printed)}, hitungan ${formatRp(count)}`);
     notes.replaceChildren(...list.map((text) => el("li", { text })));
     sum.textContent = count === null ? "—" : formatRp(count);
+    if (ready) keep();
+  }
+  let ready = false;   // form yang baru dibuka belum berisi apa pun yang perlu dijaga
+  if (saved) {
+    ({ type, sourceHash, printed, senderFee, hints, readOnce, picked } = saved);
+    for (const [k, f] of Object.entries(boxes)) f.input.value = saved.values[k];
+    for (const [k, value] of saved.auto) auto.set(boxes[k], value);
   }
   for (const f of [amount, deduction]) {
     let before = f.input.value;
@@ -293,6 +306,7 @@ function openForm(item) {
       refresh();
     });
   }
+  for (const f of [at, desc, note]) f.input.addEventListener("input", keep);
 
   const save = el("button", { class: "btn primary", type: "submit", text: "Simpan" });
   const cancel = el("button", { class: "btn", type: "button", text: "Batal", onclick: () => box.close() });
@@ -347,14 +361,17 @@ function openForm(item) {
   const form = el("form", { novalidate: true, onsubmit: submit },
     el("div", { class: "modal-body" },
       el("h4", { class: "modal-title", text: title }),
+      saved && el("p", { class: "note", role: "status", text: "Isian yang belum disimpan dikembalikan. Periksa, lalu tekan Simpan." }),
       zone?.node, fields, err),
     el("div", { class: "modal-actions" }, cancel, save));
   refresh();
+  ready = true;
   const box = openDialog("tx-modal", title, form);
   view.zone = zone;
   box.addEventListener("close", () => {
     reading?.abort();
     view.zone = null;
+    kept.drop();
   });
   return zone;
 }
@@ -398,3 +415,12 @@ live("transactions", () => refresh());
 live("sync", () => refresh());
 initShell();
 load();
+
+const unsaved = kept.get();
+if (unsaved && Date.now() - unsaved.saved_at < 86400e3) {
+  try {
+    openForm(unsaved.item, unsaved);
+  } catch {   // bentuknya dari versi lama
+    kept.drop();
+  }
+} else kept.drop();

@@ -6,6 +6,7 @@ import logging
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from cashflow.db import run_db
 from cashflow.ledger import year_range
 from cashflow.models import AIUsage
 from cashflow.timeutil import wib_datetime
@@ -20,13 +21,14 @@ def _count(value) -> int | None:
     return value if type(value) is int and 0 <= value <= _MAX else None
 
 
-def record(session_factory, model: str, input_tokens, output_tokens, now: int, source_hash: str | None = None) -> None:
+async def record(session_factory, model: str, input_tokens, output_tokens, now: int, source_hash: str | None = None) -> None:
     """Gagal mencatat tidak boleh menggagalkan pembacaan struknya."""
     try:
-        with session_factory() as s:
+        def save(s):
             s.add(AIUsage(ts=now, model=model, input_tokens=_count(input_tokens), output_tokens=_count(output_tokens),
                           source_hash=source_hash))
             s.commit()
+        await run_db(session_factory, save)
     except Exception:
         log.exception("pemakaian token tidak tercatat")
 

@@ -16,6 +16,7 @@ from cashflow import secret_box
 from cashflow.ai import receipt, usage
 from cashflow.ai.llm import AnthropicClient, LLMClient
 from cashflow.ai.receipt import NotConfigured, Receipt
+from cashflow.db import run_db
 from cashflow.models import AIConnection, Setting
 
 KINDS = {"openai": LLMClient, "anthropic": AnthropicClient}
@@ -163,11 +164,12 @@ def client_for(c: AIConnection):
 
 async def read_active(session_factory, images: list[bytes], now: int, source_hash: str | None = None) -> Receipt:
     """Baca struk dengan koneksi yang sedang dipakai. Database tidak ditahan selama menunggu AI."""
-    with session_factory() as s:
+    def load(s):
         cid = active_id(s)
         c = None if cid is None else s.get(AIConnection, cid)
         if c is None:
             raise NotConfigured("Koneksi AI belum diisi. Lengkapi di menu Setting.")
-        client, model = client_for(c), c.model
+        return client_for(c), c.model
+    client, model = await run_db(session_factory, load)
     return await receipt.read(client, model, images, now,
                               on_usage=lambda i, o: usage.record(session_factory, model, i, o, now, source_hash))

@@ -51,6 +51,28 @@ export async function busy(btn, label, fn) {
 }
 
 // ---- REST -------------------------------------------------------------------------
+// Halaman yang ditinggalkan karena login habis, dan isian form yang belum disimpan. Hanya di tab ini.
+const BACK = "cashflow-back", KEPT = "cashflow-form";
+const store = {   // sessionStorage bisa ditolak browser; tanpanya form tetap jalan
+  get(key) { try { return JSON.parse(sessionStorage.getItem(key)); } catch { return null; } },
+  set(key, value) { try { sessionStorage.setItem(key, JSON.stringify(value)); } catch { /* penuh atau dilarang */ } },
+  drop(key) { try { sessionStorage.removeItem(key); } catch { /* sama */ } },
+};
+export const kept = { get: () => store.get(KEPT), set: (v) => store.set(KEPT, v), drop: () => store.drop(KEPT) };
+
+function toLogin() {
+  store.set(BACK, location.pathname + location.search);
+  location.assign("/login");
+}
+
+/** Tujuan setelah login: halaman yang tadi ditinggalkan, hanya bila itu halaman app ini. */
+export function backFromLogin() {
+  const back = store.get(BACK);
+  store.drop(BACK);
+  if (kept.get()) return "/transactions";
+  return typeof back === "string" && /^\/(transactions|settings)?(\?[\w=&-]*)?$/.test(back) ? back : "/";
+}
+
 export class ApiError extends Error {
   constructor(status, message) {
     super(message);
@@ -72,7 +94,7 @@ export async function api(path, opts = {}) {
 
 function answer(status, text, noRedirect) {
   if (status === 401 && !noRedirect) {
-    location.assign("/login");
+    toLogin();
     throw new ApiError(401, "not authenticated");
   }
   let data = null;
@@ -153,7 +175,7 @@ function connectLive(badge) {
     });
     ws.addEventListener("close", (ev) => {
       if (mine !== ws) return;
-      if (ev.code === CLOSE_UNAUTHORIZED) return location.assign("/login");
+      if (ev.code === CLOSE_UNAUTHORIZED) return toLogin();
       paint(false);
       timer = setTimeout(open, delay);
       delay = Math.min(delay * 2, 15000);
@@ -193,6 +215,7 @@ async function logout(ev) {
   try {
     await api("/api/logout", { body: {}, noRedirect: true });
   } finally {
+    kept.drop();
     location.assign("/login");   // spinner stays until the login page loads
   }
 }

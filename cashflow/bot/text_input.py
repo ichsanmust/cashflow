@@ -25,6 +25,12 @@ _HAS_MONEY = re.compile(_MONEY, re.IGNORECASE)
 # sisa nominal yang terpotong di awal keterangan: "1 juta 500 ribu", "25 000", "25 ribuan"
 _CUT_AMOUNT = re.compile(rf"(?:{_MONEY}|{_UNIT}(?!-)|rupiah\b|ribuan\b|jutaan\b)", re.IGNORECASE)
 _CUT_GROUP = re.compile(r"[0-9]{3}\b")
+# angka di depan kata ini jumlah barang, bukan rupiah: "500 gram gula", "bayar admin 100 orang"
+_COUNTED = (r"(?:orang|org|persen|hari|minggu|bulan|tahun|jam|menit|kali|gram|gr|kg|kilo|ons|liter|ml|cc|meter|cm|km|"
+            r"pcs|buah|biji|butir|lembar|unit|paket|pak|dus|box|botol|kaleng|bungkus|sachet|porsi|gelas|cup|watt|gb|mb)\b")
+_COUNT_FIRST = re.compile(rf"[1-9][0-9]{{2}}\s+{_COUNTED}", re.IGNORECASE)
+# hanya yang jelas bukan uang: "admin 500 bulan ini" tetap admin Rp 500
+_COUNT_WORD = re.compile(r"(?:orang(?!\s+tua)|org|persen)\b", re.IGNORECASE)
 _DEDUCTION = re.compile(rf"(.+)\s(potongan|admin)\s+({_AMOUNT})(?:\s+(.+))?", re.IGNORECASE)
 _DEDUCTION_WORD = re.compile(rf"\b(?:potongan|admin)\b(?:.*?(?:{_MONEY}|[0-9]{{5,}})|\s*[:=]\s*[0-9])", re.IGNORECASE)
 _ONLY_DEDUCTION = re.compile(rf"(potongan|admin)\s+{_AMOUNT}(?:\s.*)?", re.IGNORECASE)
@@ -43,6 +49,19 @@ def _bare(amount: str) -> bool:
     return not _HAS_MONEY.search(amount)
 
 
+def _cut(amount: str, description: str) -> bool:
+    """"25 000 kopi" dan "1250 000 paket": nominalnya terpotong spasi. "25000 500 gram gula" tidak."""
+    return bool(_CUT_GROUP.match(description)) and not (parse_amount(amount) >= 10_000 and _COUNT_FIRST.match(description))
+
+
+def _is_count(amount: str, after: str | None) -> bool:
+    """"admin 2 orang", "admin 100 orang", dan "potongan 20 persen" bukan nominal."""
+    if not _bare(amount):
+        return False
+    value = parse_amount(amount)
+    return value < _MIN_BARE or (value < 1000 and bool(_COUNT_WORD.match(after or "")))
+
+
 def parse(text: str, now: int) -> TxInput | None:
     """'keluar 25rb makan siang' -> TxInput; None bila formatnya tidak dikenali atau nominalnya meragukan."""
     m = _TX.fullmatch(clean(text))
@@ -51,11 +70,10 @@ def parse(text: str, now: int) -> TxInput | None:
     description, deduction, note = m[3], 0, None
     try:
         amount = parse_amount(m[2])
-        if _bare(m[2]) and (amount < _MIN_BARE or _CUT_GROUP.match(description)):
+        if _bare(m[2]) and (amount < _MIN_BARE or _cut(m[2], description)):
             return None
         d = _DEDUCTION.fullmatch(description)
-        # "admin 2 orang" dan "potongan 20 persen" bukan nominal
-        if d and not (_bare(d[3]) and parse_amount(d[3]) < _MIN_BARE):
+        if d and not _is_count(d[3], d[4]):
             description, deduction = d[1], parse_amount(d[3])
             if d[2].lower() == "admin":
                 description = _BIAYA.sub("", description)

@@ -1,17 +1,22 @@
 """FastAPI app: pages (behind login), /static and REST API; the lifespan runs the Telegram poller."""
 from __future__ import annotations
 
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import sessionmaker
 
 from cashflow.auth import IpLimiter, require_user
+from cashflow.db import DB_DOWN
 from cashflow.events import Hub, watch
 from cashflow.web import api, import_api, ledger_api, receipt_api, ws
+
+log = logging.getLogger(__name__)
 
 STATIC = Path(__file__).resolve().parent / "static"
 APP_NAME = "Cashflow"
@@ -57,6 +62,14 @@ class SecurityHeaders:
         await self.app(scope, receive, send_with_headers)
 
 
+DB_MESSAGE = "Database sedang tidak bisa dihubungi. Coba lagi sebentar."
+
+
+async def _db_down(request, exc):
+    log.error("database tidak bisa dihubungi: %s", type(exc).__name__)
+    return JSONResponse({"detail": DB_MESSAGE}, status_code=503)
+
+
 def _page_route(name: str):
     async def page():
         return FileResponse(STATIC / f"{name}.html")
@@ -75,6 +88,8 @@ def create_app(session_factory, env, poller=None) -> FastAPI:
                 await poller.stop()
 
     app = FastAPI(title=APP_NAME, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    for error in DB_DOWN:
+        app.add_exception_handler(error, _db_down)
     app.state.session_factory = session_factory
     app.state.env = env
     app.state.poller = poller
@@ -84,6 +99,7 @@ def create_app(session_factory, env, poller=None) -> FastAPI:
     if poller is not None:
         poller.on_change = lambda: hub.publish("bot", poller.status())
     app.state.login_limiter = IpLimiter()  # failed /api/login and /api/password per client IP
+    app.state.import_turn = asyncio.Lock()
     app.state.diag_last = {}  # waktu tes koneksi terakhir, untuk jeda antar tes
 
     for path, name in (("/", "summary"), ("/transactions", "transactions"), ("/settings", "settings")):

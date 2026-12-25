@@ -51,9 +51,20 @@ def next_reading(s: Session) -> Draft | None:
     return s.scalar(select(Draft).where(Draft.status == "reading").order_by(Draft.id).limit(1))
 
 
-def next_undelivered(s: Session) -> Draft | None:
-    """Sudah dibaca, tetapi app mati atau Telegram putus sebelum hasilnya tampil."""
-    return s.scalar(select(Draft).where(Draft.undelivered).order_by(Draft.id).limit(1))
+def next_undelivered(s: Session, skip: set[int] = frozenset()) -> Draft | None:
+    """Isinya sudah berubah, tetapi app mati atau Telegram putus sebelum kartunya ikut berubah."""
+    return s.scalar(select(Draft).where(Draft.undelivered, Draft.id.not_in(skip)).order_by(Draft.id).limit(1))
+
+
+def redraw(s: Session, draft_id: int) -> None:
+    """Kartunya di chat ketinggalan dari isi draf: antrekan untuk ditampilkan ulang."""
+    s.execute(update(Draft).where(Draft.id == draft_id, Draft.status != "reading").values(undelivered=True))
+    s.commit()
+
+
+def delivered(s: Session, draft_id: int) -> None:
+    s.execute(update(Draft).where(Draft.id == draft_id, Draft.undelivered).values(undelivered=False))
+    s.commit()
 
 
 def edited_by(s: Session, chat_id: int, message_id: int) -> Draft | None:

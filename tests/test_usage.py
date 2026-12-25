@@ -49,9 +49,9 @@ async def test_a_failed_note_does_not_lose_the_receipt(ask, monkeypatch, session
     assert (await ask((GOOD, 1, 1))).amount == 5000
 
 
-def test_summary_groups_by_wib_month(client, session_factory):
+async def test_summary_groups_by_wib_month(client, session_factory):
     for ts, i, o in ((NOW, 100, 10), (NOW, 50, 5), (1764521999, 7, 1), (1764522000, 3, 2), (1767200400, 9, 9)):
-        usage.record(session_factory, "m", i, o, ts)   # 30 Nov 2025 23:59:59, 1 Des 2025 00:00, 1 Jan 2026 00:00 WIB
+        await usage.record(session_factory, "m", i, o, ts)   # 30 Nov 2025 23:59:59, 1 Des 2025 00:00, 1 Jan 2026 00:00 WIB
     ai = client.get("/api/summary?year=2026").json()["ai"]
     assert ai == {"calls": 3, "input": 159, "output": 24, "unknown": 0, "months": [
         {"month": 1, "calls": 1, "input": 9, "output": 9, "unknown": 0}, {"month": 12, "calls": 2, "input": 150, "output": 15, "unknown": 0}]}
@@ -64,9 +64,9 @@ async def test_tokens_follow_the_file_to_its_transaction(client, session, sessio
     for source_hash in (h, None, old):
         ledger.create(session, TxInput("out", now, "x", 5000), now, source_hash=source_hash)
     session.commit()
-    usage.record(session_factory, "m", 100, 10, now, h)
-    usage.record(session_factory, "m", None, 5, now, h)
-    usage.record(session_factory, "m", 7, 7, now)
+    await usage.record(session_factory, "m", 100, 10, now, h)
+    await usage.record(session_factory, "m", None, 5, now, h)
+    await usage.record(session_factory, "m", 7, 7, now)
     items = client.get("/api/transactions?month=2026-12").json()["items"]
     empty = {"calls": 0, "input": 0, "output": 0, "unknown": 0}
     assert sorted((i["ai"] for i in items), key=str) == sorted(

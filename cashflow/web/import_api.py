@@ -2,8 +2,8 @@
 ada di memori selama diproses, dan tidak pernah disimpan."""
 from __future__ import annotations
 
+import asyncio
 import json
-import threading
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, StrictInt, StrictStr, ValidationError
@@ -18,8 +18,7 @@ from cashflow.web.api import _now, mutating
 MAX_BODY = 4 * 1024 * 1024
 BAD_SHOWN = 100
 SAMPLE = 5
-# Satu per satu: dua klik Impor tidak boleh sama-sama menganggap datanya baru, dan file besar memakan memori.
-_LOCK = threading.Lock()
+READ_S = 120   # kiriman yang macet tidak boleh menahan giliran impor berikutnya
 
 router = APIRouter(prefix="/api/import", dependencies=mutating)
 
@@ -31,14 +30,24 @@ class Options(BaseModel):
     sheet: StrictInt | None = None
 
 
-async def _file(request: Request) -> bytes:
+async def _turn(request: Request):
+    """Satu per satu, dan filenya baru diterima saat gilirannya: dua klik Impor tidak boleh sama-sama menganggap
+    datanya baru, dan beberapa file besar tidak boleh menumpuk di memori."""
+    async with request.app.state.import_turn:
+        yield
+
+
+async def _file(request: Request, _=Depends(_turn, scope="request")) -> bytes:
     """Dibaca bertahap supaya file yang terlalu besar ditolak sebelum memenuhi memori."""
     raw = bytearray()
     try:
-        async for chunk in request.stream():
-            raw += chunk
-            if len(raw) > MAX_BODY:
-                raise HTTPException(413, "File terlalu besar, maksimal 4 MB")
+        async with asyncio.timeout(READ_S):
+            async for chunk in request.stream():
+                raw += chunk
+                if len(raw) > MAX_BODY:
+                    raise HTTPException(413, "File terlalu besar, maksimal 4 MB")
+    except TimeoutError:
+        raise HTTPException(408, "Kiriman terlalu lama. Coba lagi.") from None
     except ClientDisconnect:
         raise HTTPException(400, "Kiriman terputus") from None
     return bytes(raw)
@@ -64,7 +73,7 @@ def _item(t: ledger.TxInput) -> dict:
 @router.post("/preview")
 def post_preview(request: Request, data: bytes = Depends(_file), opt: Options = Depends(_options)):
     progress, problem = _progress(request), None
-    with _LOCK, request.app.state.session_factory() as s:
+    with request.app.state.session_factory() as s:
         progress("Membaca file")
         try:
             t = importer.open_file(data, opt.sheet, progress)
@@ -88,7 +97,7 @@ def post_preview(request: Request, data: bytes = Depends(_file), opt: Options = 
 @router.post("/commit")
 def post_commit(request: Request, data: bytes = Depends(_file), opt: Options = Depends(_options)):
     progress = _progress(request)
-    with _LOCK, request.app.state.session_factory() as s:
+    with request.app.state.session_factory() as s:
         progress("Membaca file")
         try:
             t = importer.open_file(data, opt.sheet, progress)

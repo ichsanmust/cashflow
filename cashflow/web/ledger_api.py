@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, StrictInt, StrictStr, ValidationError
 
 from cashflow import ledger
@@ -81,7 +81,7 @@ def _id(tx_id: str) -> int:
 
 
 @router.get("/summary", dependencies=authed)
-async def get_summary(request: Request, year: str | None = None):
+def get_summary(request: Request, year: str | None = None):
     now = _now()
     if year is None:
         year = str(wib_datetime(now).year)
@@ -92,7 +92,7 @@ async def get_summary(request: Request, year: str | None = None):
 
 
 @router.get("/transactions", dependencies=authed)
-async def get_transactions(request: Request, month: str | None = None):
+def get_transactions(request: Request, month: str | None = None):
     if month is None:
         month = wib_datetime(_now()).strftime("%Y-%m")
     m = _MONTH.fullmatch(month)
@@ -106,8 +106,8 @@ async def get_transactions(request: Request, month: str | None = None):
 
 
 @router.post("/transactions", status_code=201, dependencies=mutating)
-async def post_transaction(request: Request):
-    tx, source_hash = await _read_tx(request)
+def post_transaction(request: Request, body: tuple = Depends(_read_tx)):
+    tx, source_hash = body
     with request.app.state.session_factory() as s:
         try:
             t = ledger.create(s, tx, _now(), source_hash=source_hash)
@@ -119,9 +119,9 @@ async def post_transaction(request: Request):
 
 
 @router.put("/transactions/{tx_id}", dependencies=mutating)
-async def put_transaction(tx_id: str, request: Request):
+def put_transaction(tx_id: str, request: Request, body: tuple = Depends(_read_tx)):
     key = _id(tx_id)
-    tx, _ = await _read_tx(request)
+    tx, _ = body
     with request.app.state.session_factory() as s:
         try:
             old_ts = ledger.get(s, key).occurred_ts
@@ -138,7 +138,7 @@ async def put_transaction(tx_id: str, request: Request):
 
 
 @router.delete("/transactions/{tx_id}", dependencies=mutating)
-async def delete_transaction(tx_id: str, request: Request):
+def delete_transaction(tx_id: str, request: Request):
     key = _id(tx_id)
     with request.app.state.session_factory() as s:
         try:
