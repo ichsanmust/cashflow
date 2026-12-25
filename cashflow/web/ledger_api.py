@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, StrictInt, StrictStr, ValidationError
+from pydantic import BaseModel, Field, StrictInt, StrictStr, ValidationError
 
 from cashflow import importer, ledger
 from cashflow.ai import usage
-from cashflow.money import total
+from cashflow.money import MAX_AMOUNT, total
 from cashflow.timeutil import wib_datetime, wib_ts
 from cashflow.web.api import _now, authed, mutating
 
@@ -44,7 +45,7 @@ class TxBody(BaseModel):
     source_hash: StrictStr | None = None   # dari /api/receipt, untuk mengenali struk yang sama
 
 
-async def _read_tx(request: Request) -> tuple[ledger.TxInput, str | None]:
+async def _read(request: Request, model: type[BaseModel]):
     try:
         raw = await request.json()
     except ValueError:
@@ -52,10 +53,14 @@ async def _read_tx(request: Request) -> tuple[ledger.TxInput, str | None]:
     if not isinstance(raw, dict):
         raise HTTPException(422, "Isi permintaan harus objek JSON")
     try:
-        body = TxBody.model_validate(raw)
+        return model.model_validate(raw)
     except ValidationError as e:
         fields = dict.fromkeys(err["loc"][0] for err in e.errors())
         raise HTTPException(422, "; ".join(_PROBLEMS[f] for f in fields)) from None
+
+
+async def _read_tx(request: Request) -> tuple[ledger.TxInput, str | None]:
+    body = await _read(request, TxBody)
     try:
         if not _WHEN.fullmatch(body.occurred_at):
             raise ValueError
@@ -132,6 +137,29 @@ def post_search(request: Request, q: StrictStr = Body(embed=True)):
     with request.app.state.session_factory() as s:
         rows = ledger.search(s, q)
         return {"totals": ledger.totals(rows), "items": _items(s, rows)}
+
+
+class SimilarBody(BaseModel):
+    type: Literal["in", "out"]
+    occurred_at: StrictStr = Field(pattern=r"^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$")
+    amount: StrictInt = Field(ge=1, le=MAX_AMOUNT)
+    source_hash: StrictStr | None = Field(None, pattern=f"^{_HASH.pattern}$")
+
+
+async def _read_similar(request: Request) -> SimilarBody:
+    return await _read(request, SimilarBody)
+
+
+@router.post("/similar", dependencies=mutating)
+def post_similar(request: Request, body: SimilarBody = Depends(_read_similar)):
+    """Untuk form: transaksi yang mungkin sama dengan yang sedang diisi. Tidak menghalangi simpan."""
+    try:
+        ts = wib_ts(datetime.strptime(body.occurred_at, _WHEN_FORMAT))
+    except ValueError:
+        raise HTTPException(422, _PROBLEMS["occurred_at"]) from None
+    with request.app.state.session_factory() as s:
+        t = ledger.similar(s, body.type, ts, body.amount, body.source_hash)
+        return {"match": t and _item(t)}
 
 
 @router.post("/transactions", status_code=201, dependencies=mutating)

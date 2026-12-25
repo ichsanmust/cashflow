@@ -24,3 +24,5 @@ database/init/*
 *.png
 *.heic
 *.webp
+# satu-satunya gambar yang boleh ikut: ikon layar utama iPhone
+!cashflow/web/static/apple-touch-icon.png

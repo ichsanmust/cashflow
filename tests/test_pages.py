@@ -91,3 +91,9 @@ def test_charts_start_folded(client):
     text = client.get("/").text
     for name in ("chart-sec", "years-sec"):
         assert f'<details class="section" id="{name}">' in text   # tanpa "open"
+
+
+def test_home_screen_icon(anon_client):
+    assert 'rel="apple-touch-icon" href="/static/apple-touch-icon.png"' in anon_client.get("/login").text
+    r = anon_client.get("/static/apple-touch-icon.png")   # iPhone mengambilnya tanpa login
+    assert r.status_code == 200 and r.content[:8] == b"\x89PNG\r\n\x1a\n"

@@ -347,6 +347,7 @@ tr.sel td.muted, tr.sel td .muted, tr.pick:hover td.muted, tr.pick:hover td .mut
 .actions .btn { white-space: nowrap; flex: none; }
 .actions .error { margin: 0; min-height: 0; }
 .note { color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }
+.twin { margin: 0; color: var(--text); overflow-wrap: anywhere; }
 
 /* ---- setting: grup terlipat, koneksi AI, ikon info (sama dengan BTC AI Bot) ---- */
 .label-row { display: flex; align-items: center; gap: 8px; }
