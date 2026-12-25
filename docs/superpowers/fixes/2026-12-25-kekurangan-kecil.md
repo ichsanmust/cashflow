@@ -1,6 +1,6 @@
 # Lima kekurangan kecil versi pertama
 
-Status: Ditemukan (perbaikan di branch `fix/kekurangan-kecil`, menunggu persetujuan merge)
+Status: Diperbaiki (2026-12-25, commit `3b26c97`); aktif di lokal setelah aplikasi dinyalakan ulang, VPS belum
 
 Kelimanya sudah diketahui saat versi pertama selesai (daftar di akhir [plan](../plans/2026-12-25-cashflow.md)), ditemukan lewat review kode, bukan dari kejadian saat dipakai. Data yang sudah tersimpan tidak terpengaruh.
 

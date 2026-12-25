@@ -29,11 +29,11 @@ git log --oneline -- cashflow/auth.py
 
 ### Perbaikan bug
 
-- Database yang menggantung tidak lagi menahan web dan bot; permintaan yang butuh database dijawab dengan pesan jelas. Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: belum
-- Bot tidak lagi mengira "admin 100 orang" sebagai admin Rp 100, dan menerima "keluar 25000 500 gram gula". Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: belum
-- Isian form transaksi kembali setelah login ulang bila sesi habis saat form terbuka. Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: belum
-- Kartu Telegram yang gagal diperbarui ditampilkan ulang setelah Telegram pulih. Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: belum
-- File impor diterima satu per satu, jadi beberapa pratinjau sekaligus tidak menumpuk di memori. Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: belum
+- `3b26c97` Database yang menggantung tidak lagi menahan web dan bot; permintaan yang butuh database dijawab dengan pesan jelas. Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: belum
+- `3b26c97` Bot tidak lagi mengira "admin 100 orang" sebagai admin Rp 100, dan menerima "keluar 25000 500 gram gula". Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: belum
+- `3b26c97` Isian form transaksi kembali setelah login ulang bila sesi habis saat form terbuka. Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: belum
+- `3b26c97` Kartu Telegram yang gagal diperbarui ditampilkan ulang setelah Telegram pulih. Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: belum
+- `3b26c97` File impor diterima satu per satu, jadi beberapa pratinjau sekaligus tidak menumpuk di memori. Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: belum
 - Biaya admin di bukti transfer tidak lagi mengurangi pemasukan, juga bila tipenya salah tap lalu dikoreksi; potongan yang diketik sendiri tetap dipakai (migrasi 0006). Form web membandingkan total di struk dengan hitungan setelah tipe dipilih. Detail: [spec bagian 6](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: lokal sejak 2026-12-25; VPS belum
 - `scripts/local.sh db` berhenti sebelum mengubah apa pun bila nama database atau user MySQL sudah dipakai app lain.
 
