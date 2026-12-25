@@ -1,0 +1,129 @@
+# Desain: Backup transaksi ke Google Sheets
+
+Status: Draft
+Tanggal: 2026-12-26
+
+Tanda **[P]** = keputusan pemilik. Tanda **[U]** = usulan Claude yang boleh dikoreksi.
+
+## 1. Tujuan
+
+Google Sheets menjadi salinan cadangan transaksi **[P]**. Hanya data transaksi yang perlu di-backup **[P]**, dan datanya dikelompokkan per bulan **[P]**.
+
+**Berhasil jika:** database hilang, dan semua transaksi bisa kembali dengan mengunduh satu file dari Google Sheets lalu mengimpornya.
+
+**Gagal jika:** kesalahan di app (transaksi terhapus, database kosong) ikut menghapus isi backup, atau backup berhenti tanpa diketahui pemilik.
+
+### Bukan tujuan
+- Mengubah data app dari Sheets. Arahnya hanya app → Sheets.
+- Backup setting, koneksi AI, pemakaian AI, draf, dan login. Itu tetap tugas `scripts/db.py backup`.
+- Riwayat setiap perubahan. Transaksi yang diubah tampil dengan isi terakhir; versi lamanya hanya ada di riwayat versi Google Sheets.
+
+Ini mengganti butir "Sinkron ke Google Spreadsheet setelah impor awal" di bagian Bukan tujuan pada [desain awal](2026-12-25-cashflow-design.md).
+
+## 2. Pendekatan
+
+| Pilihan | Kelebihan | Kekurangan |
+|---|---|---|
+| **A. App menulis langsung lewat akun layanan Google (dipilih) [P]** | Otomatis; akses app terbatas ke file yang dibagikan | Penyiapan awal di Google Cloud agak panjang |
+| B. Skrip di dalam spreadsheet yang menerima data dari app | Tanpa Google Cloud | Alamatnya terbuka di internet, hanya dijaga kode rahasia |
+| C. Backup penuh database ke Google Drive | Paling lengkap | Tidak bisa dibaca langsung; pulih lewat terminal |
+
+Pemilik memilih A karena hanya transaksi yang ingin di-backup.
+
+## 3. Isi spreadsheet [U]
+
+Pemilik membuat spreadsheet baru yang kosong, khusus untuk ini. App membuat tab berikut:
+
+| Tab | Isi |
+|---|---|
+| `Semua transaksi` (selalu paling kiri) | Semua transaksi, terlama dulu. Kolom: Waktu, Tipe, Keterangan, Nilai, Potongan, Keterangan potongan, ID, Dicatat |
+| `2026-12`, `2026-11`, ... | Satu tab per bulan (WIB) yang punya transaksi. Masuk, Keluar, dan Sisa di atas, lalu tabelnya dengan kolom Total |
+| `Dihapus` (paling kanan) | Transaksi yang sudah dihapus di app: kolom yang sama dengan `Semua transaksi`, ditambah Dihapus pada. Hanya bertambah |
+
+Contoh tab bulanan:
+
+```
+Masuk    8.000.000
+Keluar      77.500
+Sisa     7.922.500
+
+Waktu                Tipe         Keterangan  Nilai      Potongan  Keterangan potongan  Total
+2026-12-01 09:00:00  Pemasukan    Gaji        8.000.000                                 8.000.000
+2026-12-03 12:10:00  Pengeluaran  Makan          75.000     2.500  Admin                   77.500
+```
+
+- `Semua transaksi` paling kiri karena impor otomatis memilih tab pertama yang judul kolomnya dikenali.
+- Total dihitung dengan `cashflow.money.total`, bukan rumus di Sheets.
+- Waktu ditulis sebagai teks `YYYY-MM-DD HH:MM:SS`, supaya tidak bergantung pada bahasa spreadsheet. Nilai ditulis sebagai angka.
+- Keterangan selalu ditulis sebagai teks, sehingga isi struk yang diawali `=` tidak menjadi rumus.
+- Tab buatan app diberi peringatan saat diedit. Editan di `Semua transaksi` dan tab bulanan bisa tertimpa. Tab lain milik pemilik tidak disentuh.
+- Bulan yang semua transaksinya dihapus: tabnya tetap ada, tabelnya kosong.
+
+## 4. Kapan sinkron berjalan [U]
+
+- Setelah transaksi ditambah, diubah, dihapus, atau diimpor, dari web maupun bot. Perubahan beruntun digabung: app menunggu sekitar 10 detik sejak perubahan terakhir, paling lama 1 menit.
+- Setiap kali app dinyalakan, supaya perubahan yang belum terkirim saat app mati tidak terlewat.
+- Saat tombol **Sinkronkan sekarang** ditekan. Tombol ini menulis ulang semua tab bulanan.
+- Hanya satu sinkron berjalan pada satu waktu. Perubahan yang masuk di tengah jalan memicu satu sinkron lagi.
+- Bila gagal karena jaringan, batas pemakaian, atau gangguan Google: dicoba lagi setelah 1 menit, lalu jedanya digandakan sampai paling lama 1 jam.
+- Bila gagal karena kunci ditolak, spreadsheet belum dibagikan, atau tidak ditemukan: berhenti dan menunggu perbaikan pemilik, perubahan baru, atau tombol.
+
+Menyimpan transaksi tidak pernah menunggu atau gagal karena Google.
+
+## 5. Menjaga isi backup [U]
+
+1. Sebelum menulis, app membaca `Semua transaksi` di Sheets dan membandingkannya dengan database.
+2. Baris yang ada di Sheets tetapi tidak ada lagi di database ditambahkan ke `Dihapus`. Transaksi dianggap sama bila ID dan Dicatat-nya sama. Bila tidak ada yang cocok, dibandingkan tipe, waktu, keterangan, dan nilainya, seperti pada impor. Dengan begitu, memulihkan data lewat impor (yang memberi ID baru) tidak memenuhi tab `Dihapus`.
+3. Penambahan ke `Dihapus` dan penulisan ulang tab lain dikirim dalam satu permintaan yang berhasil semua atau gagal semua. Percobaan ulang tidak menggandakan baris, karena perbandingannya dimulai lagi dari isi Sheets.
+4. **Rem pengaman:** bila lebih dari 10 transaksi akan hilang dalam satu sinkron, atau database kosong padahal Sheets berisi, app tidak menulis apa pun. Setting menampilkan jumlahnya, dengan tombol **Tetap sinkronkan**. Persetujuan itu hanya berlaku untuk jumlah yang ditampilkan; bila jumlahnya bertambah, app bertanya lagi.
+5. Bila tab dengan nama yang sama sudah ada tetapi judul kolomnya bukan buatan app, sinkron berhenti dengan pesan, bukan menimpanya.
+
+Hanya satu aplikasi yang boleh mengisi satu spreadsheet. Saat pindah ke VPS, backup di aplikasi lokal dimatikan dulu; ini ditulis di panduan.
+
+## 6. Halaman Setting [U]
+
+Bagian baru **Backup ke Google Sheets**, tertutup seperti bagian Impor data lama:
+
+```
+Backup ke Google Sheets                     Aktif · 2 menit lalu
+  Link spreadsheet   [ https://docs.google.com/spreadsheets/d/... ]
+  File kunci (.json) [ Pilih file ]   terisi
+  Bagikan spreadsheet sebagai Editor ke:
+    cashflow@nama-proyek.iam.gserviceaccount.com       [Salin]
+  [x] Backup otomatis
+  Terakhir berhasil: 26 Des 2026, 10:15 · 412 transaksi
+  [Simpan]  [Sinkronkan sekarang]  [Buka spreadsheet]
+```
+
+- Email akun layanan diambil dari file kunci setelah diunggah.
+- Bila gagal, status di judul menjadi **Bermasalah**, dengan alasan dan langkah perbaikannya dalam Bahasa Indonesia. Waktu berhasil terakhir tetap ditampilkan.
+- Bila backup sudah gagal lebih dari 24 jam, atau rem pengaman aktif, bot mengirim satu pesan ke pemilik. Pesan berikutnya baru dikirim setelah backup sempat pulih lalu bermasalah lagi.
+
+## 7. Keamanan
+
+- File kunci disimpan terenkripsi dengan `secret_box`, seperti token bot. Isinya tidak pernah dikirim balik ke browser dan tidak ditulis ke log.
+- App hanya bicara dengan alamat Google yang ditulis tetap di kode. Alamat di dalam file kunci dan di link yang diisi pemilik tidak dipakai; dari link hanya diambil ID spreadsheet-nya.
+- Akun layanan tidak diberi peran apa pun di proyek Google Cloud. Aksesnya hanya ke spreadsheet yang dibagikan kepadanya.
+- Data transaksi tersimpan di Google. Siapa pun yang diberi akses ke spreadsheet bisa membacanya.
+
+## 8. Memulihkan data
+
+1. Di Google Sheets: File → Download → Microsoft Excel (.xlsx).
+2. Di Setting → Impor data lama: unggah file itu, periksa pratinjau, lalu impor. Tab `Semua transaksi` terpilih otomatis.
+3. Bila yang dicari transaksi terhapus, pilih tab `Dihapus`. Impor memasukkan semua isi tab, jadi hapus dulu baris yang tidak diperlukan dari file unduhan.
+
+Impor yang sudah ada dipakai apa adanya. Transaksi yang sudah tercatat tidak digandakan.
+
+## 9. Untuk pelaksana
+
+- Tidak ada tabel atau kolom baru. Link, kunci, dan status aktif disimpan di `settings`; status sinkron dan sidik isi tiap bulan di `bot_state`. Jadi tidak ada migrasi dan tidak perlu file `database/update/`.
+- Pemicu memakai kejadian setelah commit seperti di `cashflow/events.py`. Proses latar dinyalakan dan dihentikan di lifespan `create_app`, seperti `Poller`.
+- Sinkron otomatis hanya menulis tab bulan yang isinya berubah sejak sinkron terakhir.
+- Tidak perlu pustaka baru: token Google dibuat dengan `cryptography` dan dikirim dengan `httpx`, keduanya sudah dipakai.
+- Panduan penyiapan ditulis di `docs/backup-google-sheets.md`: buat proyek, aktifkan Google Sheets API, buat akun layanan, unduh kunci, bagikan spreadsheet. Langkahnya dicek ke dokumentasi Google saat ditulis.
+- Risiko: akun Google milik kantor atau organisasi bisa melarang pembuatan file kunci. Panduan menyarankan akun Google pribadi.
+
+### Pengujian
+- Test otomatis memakai Google tiruan, tanpa jaringan: tambah, ubah, hapus, pindah bulan, impor banyak, gagal lalu dicoba lagi, balasan hilang setelah data tertulis, rem pengaman, tab milik orang lain, dan app mati sebelum sinkron.
+- Test bolak-balik: isi `Semua transaksi` dijadikan .xlsx, diimpor ke database kosong, dan hasilnya sama dengan data asal, termasuk keterangan yang diawali `=` dan transaksi kembar.
+- Sebelum merge: satu percobaan nyata dengan spreadsheet pemilik, termasuk mengunduh .xlsx dari Google dan melihat pratinjau impornya.

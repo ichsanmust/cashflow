@@ -25,6 +25,12 @@ git log --oneline -- cashflow/auth.py
 
 ---
 
+## 2026-12-26
+
+### Dokumen
+
+- Desain backup transaksi ke Google Sheets, menunggu persetujuan. Detail: [spec](superpowers/specs/2026-12-26-backup-google-sheets-design.md).
+
 ## 2026-12-25
 
 ### Perbaikan bug
