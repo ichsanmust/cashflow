@@ -77,7 +77,7 @@ def create_app(session_factory, env, poller=None) -> FastAPI:
     app.state.login_limiter = IpLimiter()  # failed /api/login and /api/password per client IP
     app.state.diag_last = {}  # waktu tes koneksi terakhir, untuk jeda antar tes
 
-    for path, name in (("/", "summary"), ("/transactions", "transactions")):
+    for path, name in (("/", "summary"), ("/transactions", "transactions"), ("/settings", "settings")):
         app.add_api_route(path, _page_route(name), methods=["GET"], include_in_schema=False,
                           dependencies=[Depends(require_user)])
     app.add_api_route("/login", _page_route("login"), methods=["GET"], include_in_schema=False)
