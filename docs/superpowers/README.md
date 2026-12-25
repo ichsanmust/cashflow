@@ -1,0 +1,56 @@
+# Spec, plan, dan catatan bug fix
+
+Folder ini menyimpan catatan kerja yang perlu bisa dilacak. Ringkasan semua perubahan ada di [`docs/CHANGELOG.md`](../CHANGELOG.md); folder ini menyimpan detailnya.
+
+| Folder | Isi | Kapan dibuat |
+|---|---|---|
+| `specs/` | desain: apa yang dibuat dan kenapa | fitur besar, setelah desain disetujui di brainstorming |
+| `plans/` | rencana pengerjaan: task demi task, dengan label tingkat dan model | setelah spec disetujui |
+| `fixes/` | catatan bug: gejala, akar masalah, perbaikan, dampak, rollback | setiap bug yang memengaruhi perilaku aplikasi yang sedang jalan |
+
+Mockup dari brainstorming (halaman HTML yang dipakai saat memilih tampilan) ada di `.superpowers/brainstorm/*/content/` di root repo.
+
+## Alur kerja
+
+**Fitur besar:** brainstorming → `specs/` → `plans/` → eksekusi → satu baris di changelog.
+
+**Bug fix:** laporan atau temuan → cari akar masalah → `fixes/` → perbaikan dengan test → satu baris di changelog yang menautkan ke file `fixes/`.
+
+Perubahan kecil yang bukan bug (misalnya mengubah teks atau dokumen) cukup satu baris di changelog, tanpa file di sini.
+
+Semua dikerjakan di branch baru dan baru di-merge ke `main` setelah disetujui (lihat `CLAUDE.md`).
+
+## Status
+
+Setiap file punya baris `Status:` di bagian atas, dan tabel di bawah harus sama dengan baris itu.
+
+Spec dan plan:
+
+| Status | Arti |
+|---|---|
+| Draft | sedang ditulis atau belum disetujui |
+| Disetujui | sudah disetujui, belum mulai dikerjakan |
+| Sedang dikerjakan | eksekusi plan berjalan (sebut task terakhir yang selesai) |
+| Selesai | semua task dikerjakan; sebut tanggal dan rentang commit |
+| Dibatalkan | tidak jadi dikerjakan; sebut alasannya |
+
+Bug fix:
+
+| Status | Arti |
+|---|---|
+| Ditemukan | bug tercatat, akar masalah belum pasti |
+| Diperbaiki | perbaikan sudah di `main`, belum aktif di aplikasi yang jalan |
+| Aktif di lokal | aplikasi lokal sudah memakai perbaikan; sebut sejak kapan |
+| Aktif di VPS | aplikasi VPS sudah memakai perbaikan; sebut sejak kapan |
+| Dibatalkan | bukan bug, atau perbaikannya di-revert; sebut alasannya |
+
+## Daftar spec dan plan
+
+| Tanggal | Topik | Spec | Plan | Status | Commit |
+|---|---|---|---|---|---|
+| 2026-12-25 | Cashflow: catat pemasukan dan pengeluaran lewat bot Telegram, resume bulanan dan tahunan di web | [specs/2026-12-25-cashflow-design.md](specs/2026-12-25-cashflow-design.md) | [plans/2026-12-25-cashflow.md](plans/2026-12-25-cashflow.md) | Spec: Disetujui. Plan: Sedang dikerjakan (Task 1 selesai) | — |
+
+## Daftar bug fix
+
+| Tanggal | Bug | Catatan | Status | Commit |
+|---|---|---|---|---|
