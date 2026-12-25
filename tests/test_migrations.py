@@ -57,3 +57,7 @@ def test_old_ai_setting_becomes_the_first_connection(tmp_path, missing):
     else:
         assert rows == [(1, "NanoGPT - gemma", "openai", old["ai_base_url"], "google/gemma", "auto", "TERENKRIPSI")]
         assert settings == {"telegram_chat_id": '"5"', "ai_connection_id": "1"}
+        command.downgrade(cfg, "0004")   # koneksi yang dipakai kembali ke bentuk lama
+        with engine.connect() as c:
+            back = dict(c.execute(text("SELECT `key`, value FROM settings")).all())
+        assert {k: json.loads(v) for k, v in back.items()} == old

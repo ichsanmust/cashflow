@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 import httpx
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from cashflow import secret_box
@@ -109,7 +110,11 @@ def save(s: Session, data: dict, conn_id: int | None = None) -> AIConnection:
     for k, v in clean.items():
         setattr(c, k, v)
     s.add(c)
-    s.flush()
+    try:
+        s.flush()
+    except IntegrityError:   # MySQL juga menyamakan huruf beraksen
+        s.rollback()
+        raise ValueError("name: sudah dipakai koneksi lain") from None
     if active_id(s) is None:
         _use(s, c)
     s.commit()

@@ -55,5 +55,5 @@ async def post_receipt(request: Request):
         notes.append("Waktu tidak terbaca, periksa sendiri")
     return {"type": d.tx_type, "occurred_at": None if r.occurred_ts is None else f"{wib_datetime(r.occurred_ts):%Y-%m-%dT%H:%M}",
             "description": "" if d.description == receipt.NO_DESCRIPTION else d.description, "amount": d.amount,
-            "deduction": d.deduction, "deduction_note": d.deduction_note, "printed_total": r.printed_total,
+            "deduction": d.deduction, "deduction_note": d.deduction_note, "printed_total": r.printed_total, "sender_fee": d.sender_fee,
             "source_hash": d.source_hash, "notes": notes}

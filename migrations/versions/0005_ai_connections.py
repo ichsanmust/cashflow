@@ -47,5 +47,12 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     settings = sa.table('settings', sa.column('key', sa.String), sa.column('value', sa.Text))
-    op.execute(sa.delete(settings).where(settings.c.key == 'ai_connection_id'))
+    conns = sa.table('ai_connections', *(sa.column(c) for c in ('id', 'kind', 'base_url', 'model', 'api_key_enc')))
+    db = op.get_bind()
+    active = db.scalar(sa.select(settings.c.value).where(settings.c.key == 'ai_connection_id'))
+    c = active and db.execute(sa.select(conns).where(conns.c.id == json.loads(active))).first()
+    if c:   # versi lama hanya mengenal satu koneksi: yang sedang dipakai
+        for key, value in zip(OLD, (c.kind, c.base_url, c.model, c.api_key_enc)):
+            db.execute(sa.insert(settings).values(key=key, value=json.dumps(value)))
+    db.execute(sa.delete(settings).where(settings.c.key == 'ai_connection_id'))
     op.drop_table('ai_connections')

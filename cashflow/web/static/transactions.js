@@ -149,26 +149,33 @@ function openForm(item) {
   const pills = [["out", "Pengeluaran"], ["in", "Pemasukan"]].map(([value, text]) =>
     el("button", { class: "pill", type: "button", "data-type": value, text,
                    onclick: () => {
-                     if (type === null && value === "in") dropSenderFee();
+                     if (value === "in") dropSenderFee();
                      type = value;
-                     picked = true;
+                     picked = !readOnce;   // pilihan untuk file sebelumnya tidak berlaku untuk file baru
                      refresh();
                    } }));
 
   // ---- isi dari file (hanya saat menambah): AI mengisi form, pemilik yang menyimpan
-  let sourceHash = null, reading = null, printed = null, picked = false, hints = [];
+  let sourceHash = null, reading = null, printed = null, picked = false, readOnce = false, senderFee = null, hints = [];
   const auto = new Map();   // isian terakhir dari AI; ketikan pemilik tidak ditimpa oleh isian yang tidak terbaca
-  const put = (f, value, empty = "") => {
-    if (value) {
-      f.input.value = value;
-      auto.set(f, value);
-    } else if (auto.get(f) === f.input.value) f.input.value = empty;   // sisa dari file sebelumnya
+  const put = (f, value) => {
+    if (!value) return;
+    f.input.value = value;
+    auto.set(f, f.input.value);
     f.input.dispatchEvent(new Event("filled"));
   };
-  /** Admin di bukti transfer dibayar pengirim, bukan potongan pemasukan (sama dengan drafts.set_type). */
+  const clearAuto = () => {   // sisa dari file sebelumnya
+    for (const [f, value] of auto) {
+      if (f.input.value === value) f.input.value = f === at ? wibNow() : "";
+      f.input.dispatchEvent(new Event("filled"));
+    }
+    auto.clear();
+  };
+  /** Admin di bukti transfer dibayar pengirim, bukan potongan pemasukan (sama dengan drafts.set_type).
+   *  Potongan yang diketik pemilik tidak disentuh. */
   const dropSenderFee = () => {
-    const a = parseAmount(amount.input.value), d = deducted();
-    if (a === null || !d || printed === a - d) return;
+    if (senderFee === null || deduction.input.value !== senderFee) return;
+    senderFee = null;
     deduction.input.value = note.input.value = "";
     deduction.input.dispatchEvent(new Event("filled"));
   };
@@ -185,10 +192,11 @@ function openForm(item) {
     reading?.abort();
     const mine = reading = new AbortController();
     const unlock = () => { fields.inert = save.disabled = false; };
-    sourceHash = printed = null;
+    sourceHash = printed = senderFee = null;
     hints = [];
+    clearAuto();
+    refresh();
     fileErr.textContent = "";
-    notes.replaceChildren();
     if (chosen.size > MAX_FILE) {
       fileErr.textContent = "File ini lebih dari 10 MB.";
       fileMsg.textContent = FILE_HINT;
@@ -204,13 +212,15 @@ function openForm(item) {
       sourceHash = r.source_hash;
       printed = r.printed_total;
       hints = r.notes;
-      put(at, r.occurred_at, wibNow());
+      put(at, r.occurred_at);
       put(desc, r.description);
       put(amount, r.amount && amountText(r.amount));
       put(deduction, r.deduction && amountText(r.deduction));
       put(note, r.deduction_note);
-      if (!r.type && type === "in") dropSenderFee();
+      senderFee = r.sender_fee ? deduction.input.value : null;
+      if (type === "in") dropSenderFee();
       picked = false;
+      readOnce = true;
       err.textContent = "";
       refresh();
       fileMsg.textContent = "Form sudah diisi dari file. Cek dulu, lalu tekan Simpan.";

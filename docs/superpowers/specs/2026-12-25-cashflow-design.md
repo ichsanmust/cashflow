@@ -102,7 +102,7 @@ Nilai menerima `25000`, `25.000`, `25rb`, `25k`, `1jt`, dan `1,5jt`. Waktunya sa
 
 AI mengembalikan JSON: jenis dokumen, waktu, keterangan, nilai, potongan, keterangan potongan, dan total yang tercetak. Isian yang tidak terbaca dikosongkan, bukan ditebak.
 
-- **Bukti transfer:** pemilik selalu memilih sendiri lewat tombol **Pemasukan** atau **Pengeluaran** di kartu; Simpan baru muncul setelah dipilih (keputusan pemilik saat uji coba 2026-12-25, karena nama penerima sering tidak sama dengan nama pemilik).
+- **Bukti transfer:** pemilik selalu memilih sendiri lewat tombol **Pemasukan** atau **Pengeluaran** di kartu; Simpan baru muncul setelah dipilih. Bila yang dipilih Pemasukan, biaya admin di bukti itu tidak dihitung karena dibayar pengirim (keputusan pemilik saat uji coba 2026-12-25, karena nama penerima sering tidak sama dengan nama pemilik).
 - **Slip gaji:** nilai = total pendapatan kotor, potongan = jumlah semua potongan.
 - **Pengeluaran dengan admin terpisah:** nilai = nominal pokok, potongan = admin. Kalau hanya ada total, nilai = total dan potongan kosong.
 - **Waktu tidak terbaca:** memakai waktu pesan, dan kartu memberi tanda. Tanggal tanpa jam memakai 12:00.

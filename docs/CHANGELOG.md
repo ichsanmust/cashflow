@@ -29,6 +29,7 @@ git log --oneline -- cashflow/auth.py
 
 ### Perbaikan bug
 
+- Biaya admin di bukti transfer tidak lagi mengurangi pemasukan, juga bila tipenya salah tap lalu dikoreksi; potongan yang diketik sendiri tetap dipakai (migrasi 0006). Form web membandingkan total di struk dengan hitungan setelah tipe dipilih. Detail: [spec bagian 6](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: belum
 - `scripts/local.sh db` berhenti sebelum mengubah apa pun bila nama database atau user MySQL sudah dipakai app lain.
 
 ### Fitur

@@ -11,7 +11,7 @@ Tidak ada transaksi dari bot yang tersimpan sebelum **Simpan** ditekan. Gambar t
 - Halaman **Transaksi** (`/transactions`): daftar satu bulan, tambah manual, ubah, dan hapus.
 - Halaman **Setting** (`/settings`): token bot Telegram, chat ID, saklar **Bot aktif**, beberapa koneksi AI (tipe API, alamat, model, thinking, API key) dengan satu yang dipakai, impor CSV data lama, dan ganti password.
 - Bot Telegram (long polling di dalam proses web): foto, gambar JPG/PNG/WebP, atau PDF sampai 3 halaman menjadi kartu; bisa juga diketik, misalnya `keluar 25rb makan siang`.
-- Database sendiri: tabel `settings`, `bot_state`, `users`, `user_sessions`, `transactions`, `drafts`.
+- Database sendiri: tabel `settings`, `bot_state`, `users`, `user_sessions`, `transactions`, `drafts`, `ai_connections`.
 
 Isi struk terkirim ke Telegram dan ke penyedia AI yang dipilih.
 

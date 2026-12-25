@@ -157,7 +157,6 @@ async function loadSettings() {
     view.saved = await api("/api/settings");
     fill();
     $("settings-save").disabled = $("test-telegram").disabled = false;
-    await loadAi();
     $("load-box").replaceChildren();
   } catch (e) {
     loadError($("load-box"), e, loadSettings);
@@ -232,7 +231,11 @@ function renderAi(list) {
 }
 
 async function loadAi() {
-  renderAi(await api("/api/ai"));
+  try {
+    renderAi(await api("/api/ai"));
+  } catch (e) {
+    for (const id of ["ai-active", "ai-list"]) loadError($(id), e, loadAi);
+  }
 }
 
 function useAi(c) {
@@ -563,6 +566,7 @@ $("password-form").addEventListener("submit", changePassword);
 
 initShell();
 loadSettings();
+loadAi();
 refreshStatus();
 setInterval(() => { if (!document.hidden) refreshStatus(); }, 5000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshStatus(); });

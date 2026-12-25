@@ -94,6 +94,20 @@ def test_sender_fee_does_not_lower_income(session, printed, tx_type, kept):
     assert (d.deduction, d.deduction_note) == (kept, "admin" if kept else None)
 
 
+def test_sender_fee_after_a_wrong_tap_and_typed_deduction(session):
+    transfer = Receipt(None, NOW, "Transfer", 100_000, 2_500, "admin", 102_500)
+    a = filled(session, transfer)
+    drafts.set_type(session, a.id, "out")
+    assert a.deduction == 2_500
+    drafts.set_type(session, a.id, "in")
+    assert (a.deduction, a.deduction_note) == (0, None)
+    b = filled(session, transfer, message_id=11)
+    drafts.start_edit(session, b.id, "deduction")
+    drafts.apply_edit(session, b, "5000 pajak", NOW, 77)
+    drafts.set_type(session, b.id, "in")
+    assert (b.deduction, b.deduction_note) == (5_000, "pajak")
+
+
 def test_caption_becomes_description(session):
     assert filled(session, caption="  THR \n 2026 ").description == "THR 2026"
     assert filled(session, message_id=11, caption="   ").description == "Gaji Desember"

@@ -90,5 +90,6 @@ class Draft(Base):
     deduction_note: Mapped[str | None] = mapped_column(String(255), nullable=True)
     printed_total: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     time_guessed: Mapped[bool] = mapped_column(Boolean, default=False)
+    sender_fee: Mapped[bool] = mapped_column(Boolean, default=False)  # potongan dari AI ini bisa jadi admin pengirim
     attempts: Mapped[int] = mapped_column(Integer, default=0)  # berapa kali app mati saat membuka gambarnya
     created_ts: Mapped[int] = mapped_column(BigInteger, index=True)  # waktu pesan di Telegram

@@ -77,6 +77,9 @@ def take(d: Draft, r: Receipt, source_hash: str) -> None:
     d.description = d.caption or r.description
     d.amount, d.deduction, d.deduction_note = r.amount, r.deduction, r.deduction_note
     d.printed_total = r.printed_total
+    # tipe kosong berarti transfer: adminnya dibayar pengirim, kecuali total tercetaknya memang sudah dikurangi
+    d.sender_fee = r.tx_type is None and r.deduction > 0 and (
+        r.amount is None or r.printed_total != r.amount - r.deduction)
 
 
 def fill(s: Session, d: Draft, r: Receipt, source_hash: str) -> None:
@@ -214,6 +217,7 @@ def apply_edit(s: Session, d: Draft, text: str, now: int, message_id: int) -> No
     elif d.editing == "deduction":
         d.deduction, note = parse_deduction(text)
         d.deduction_note = (note or d.deduction_note) if d.deduction else None
+        d.sender_fee = False   # diketik pemilik
     d.editing, d.edit_message_id = None, message_id
     s.commit()
 
@@ -223,8 +227,8 @@ def set_type(s: Session, draft_id: int, tx_type: str) -> Draft | None:
     d = _open(s, draft_id)
     if d is None:
         return None
-    if d.tx_type is None and tx_type == "in" and d.amount is not None and d.printed_total != d.amount - d.deduction:
-        d.deduction, d.deduction_note = 0, None   # admin di bukti transfer dibayar pengirim, bukan potongan pemasukan
+    if tx_type == "in" and d.sender_fee:
+        d.deduction, d.deduction_note, d.sender_fee = 0, None, False   # bukan potongan pemasukan
     d.tx_type = tx_type
     s.commit()
     return d

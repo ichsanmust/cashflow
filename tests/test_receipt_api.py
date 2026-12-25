@@ -35,7 +35,7 @@ def test_file_fills_the_form_and_nothing_is_stored(client, answer, session):
     got = client.post(URL, content=jpeg()).json()
     assert len(got.pop("source_hash")) == 64
     assert got == {"type": "out", "occurred_at": "2026-12-25T12:00", "description": "Toko A", "amount": 25_000,
-                   "deduction": 1_000, "deduction_note": "admin", "printed_total": 26_000, "notes": []}
+                   "deduction": 1_000, "deduction_note": "admin", "printed_total": 26_000, "sender_fee": False, "notes": []}
     assert session.query(Draft).count() == session.query(Transaction).count() == 0
 
 
@@ -44,6 +44,11 @@ def test_unread_fields_are_left_to_the_owner(client, answer):
     got = client.post(URL, content=jpeg()).json()
     assert (got["type"], got["amount"], got["description"], got["occurred_at"]) == (None, None, "", None)
     assert len(got["notes"]) == 3 and "Nilai" in got["notes"][0] and "Pilih" in got["notes"][1] and "Waktu" in got["notes"][2]
+
+
+def test_sender_fee_is_marked_for_the_form(client, answer):
+    answer[0] = Receipt(None, NOW, "Transfer", 50_000, 2_500, "admin", 52_500)
+    assert client.post(URL, content=jpeg()).json()["sender_fee"] is True
 
 
 def test_same_file_is_recognised_after_saving(client, answer):
