@@ -27,6 +27,10 @@ git log --oneline -- cashflow/auth.py
 
 ## 2026-12-25
 
+### Perbaikan bug
+
+- `scripts/local.sh db` berhenti sebelum mengubah apa pun bila nama database atau user MySQL sudah dipakai app lain.
+
 ### Fitur
 
 - `47b4319..2e86b48` Versi pertama: struk, bukti transfer, atau slip gaji yang di-share ke bot Telegram (atau diketik) menjadi kartu yang baru tersimpan setelah ditekan Simpan; halaman Resume, Transaksi, dan Setting di web; setting dengan token dan API key terenkripsi; impor CSV data lama. Detail: [specs/2026-12-25-cashflow-design.md](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: belum

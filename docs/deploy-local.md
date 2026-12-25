@@ -100,7 +100,7 @@ for k in DATABASE_URL APP_HOST APP_PORT COOKIE_SECURE; do
 scripts/local.sh db
 ```
 
-Meminta **password root MySQL** (diketik di terminal, tidak tersimpan), membuat database `cashflow` (utf8mb4) dan user `cashflow_user` sesuai `DATABASE_URL`, lalu menjalankan migrasi. Aman diulang: bila user sudah ada, passwordnya disamakan dengan `.env`.
+Meminta **password root MySQL** (diketik di terminal, tidak tersimpan), membuat database `cashflow` (utf8mb4) dan user `cashflow_user` sesuai `DATABASE_URL`, lalu menjalankan migrasi. Aman diulang: bila user sudah ada, passwordnya disamakan dengan `.env`. Bila skrip menulis **STOP: nama ini sudah dipakai app lain**, tidak ada yang diubah: ganti nama user dan database di `DATABASE_URL` (misalnya keduanya `cashflow_app`), lalu ulangi.
 
 Agent memverifikasi:
 

@@ -51,7 +51,21 @@ cmd_db() {
     || { echo "DATABASE_URL di .env bukan format mysql+pymysql://user:pass@host:port/db"; exit 1; }
   local user="${BASH_REMATCH[1]}" pass="${BASH_REMATCH[2]}" host="${BASH_REMATCH[3]}" db="${BASH_REMATCH[5]}"
   echo "Membuat database '$db' dan user '$user'@'$host'. Masukkan password root MySQL:"
-  "$MYSQL" -u root -p -h 127.0.0.1 <<SQL
+  local rootpw foreign
+  read -rs rootpw; echo
+  # Database atau user dengan nama ini bisa milik app lain: periksa sebelum mengubah apa pun.
+  foreign="$(MYSQL_PWD="$rootpw" "$MYSQL" -u root -h 127.0.0.1 -N -B <<SQL
+SELECT 'database' FROM information_schema.tables WHERE table_schema = '$db'
+  HAVING COUNT(*) > 0 AND SUM(table_name = 'user_sessions') = 0;
+SELECT DISTINCT 'user' FROM mysql.db WHERE User = '$user' AND Host = '$host' AND REPLACE(Db, '\\\\', '') <> '$db';
+SQL
+)" || { echo "STOP: tidak bisa memeriksa MySQL. Tidak ada yang diubah."; exit 1; }
+  if [ -n "$foreign" ]; then
+    echo "STOP: nama ini sudah dipakai app lain ($(echo $foreign)). Tidak ada yang diubah."
+    echo "Ganti nama user dan database di DATABASE_URL (file .env), misalnya menjadi cashflow_app, lalu ulangi."
+    exit 1
+  fi
+  MYSQL_PWD="$rootpw" "$MYSQL" -u root -h 127.0.0.1 <<SQL
 CREATE DATABASE IF NOT EXISTS \`$db\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER IF NOT EXISTS '$user'@'$host' IDENTIFIED BY '$pass';
 ALTER USER '$user'@'$host' IDENTIFIED BY '$pass';
