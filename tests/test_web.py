@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -171,3 +172,12 @@ def test_client_ip_groups_ipv6_by_64():
     assert ip("203.0.113.7") == "203.0.113.7"
     assert ip("::ffff:203.0.113.7") == "203.0.113.7"
     assert ip("testclient") == "testclient"
+
+
+def test_app_css_braces_balance():
+    css = re.sub(r"/\*.*?\*/", "", (STATIC / "app.css").read_text(), flags=re.S)
+    depth = 0
+    for ch in css:
+        depth += {"{": 1, "}": -1}.get(ch, 0)
+        assert depth >= 0, "ada '}' tanpa pasangan"
+    assert depth == 0, f"{depth} blok belum ditutup"

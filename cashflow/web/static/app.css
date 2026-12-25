@@ -286,11 +286,6 @@ input[type="number"] { -moz-appearance: textfield; }
 [role="status"]:not(:empty) {
   display: inline-flex; align-items: center;
   padding: 6px 12px; border-radius: var(--radius-sm);
-
-/* ---- modern inline notifications ---- */
-[role="status"]:not(:empty) {
-  display: inline-flex; align-items: center;
-  padding: 6px 12px; border-radius: var(--radius-sm);
   background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent);
   color: var(--text); font-size: var(--fs-sm); line-height: 1.35;
   animation: msgIn 180ms var(--ease);
