@@ -1,0 +1,43 @@
+[Unit]
+Description=Cashflow (FastAPI, web dan bot Telegram)
+After=network-online.target mysql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cashflow
+Group=cashflow
+WorkingDirectory=/opt/cashflow
+EnvironmentFile=/opt/cashflow/.env
+ExecStart=/opt/cashflow/.venv/bin/python -m cashflow
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+# VPS dipakai bersama bot trading: pembacaan PDF atau gambar tidak boleh menghabiskan RAM mereka.
+MemoryMax=512M
+
+# Hardening: sistem file read-only kecuali data/, tanpa akses /home, kernel, dan perangkat.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=-/opt/cashflow/data
+ProtectHome=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
