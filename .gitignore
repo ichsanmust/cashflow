@@ -1,0 +1,11 @@
+.superpowers/
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+data/
+.pytest_cache/
+*.db
+.DS_Store
+.claude/
