@@ -1,0 +1,106 @@
+// Chart Masuk dan Keluar: batang (per bulan) atau garis (per tahun), dengan nilai yang muncul saat disentuh.
+import { rp, rpShort } from "/static/privacy.js";
+import { el } from "/static/shell.js";
+
+function svg(tag, attrs = {}, ...children) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  node.append(...children);
+  return node;
+}
+
+/** Batang dengan ujung atas membulat dan dasar rata. */
+function barPath(x, base, w, h) {
+  const r = Math.min(4, w / 2, h);
+  return `M${x},${base}v${r - h}q0,${-r} ${r},${-r}h${w - 2 * r}q${r},0 ${r},${r}v${h - r}z`;
+}
+
+/** Batas atas sumbu: kelipatan bulat (1, 2, 2.5, 5) dibagi empat garis. */
+function niceMax(max) {
+  const raw = max / 4;
+  const pow = 10 ** Math.floor(Math.log10(raw));
+  return 4 * pow * [1, 2, 2.5, 5, 10].find((m) => m * pow >= raw);
+}
+
+export function hideTips() {
+  for (const tip of document.querySelectorAll(".chart-tip")) tip.hidden = true;
+  for (const hit of document.querySelectorAll(".bar-hit.on")) hit.classList.remove("on");
+}
+
+function showTip(host, p, hit, center) {
+  hideTips();
+  hit.classList.add("on");
+  const tip = host.parentElement.querySelector(".chart-tip");
+  const row = (cls, label, value) => el("div", { class: "tip-row" },
+    el("span", { class: `tip-key ${cls}` }), el("span", { class: "tip-main num", text: rp(value) }),
+    el("span", { class: "tip-time", text: label }));
+  tip.replaceChildren(el("div", { class: "tip-head" }, el("span", { class: "tip-who", text: p.title })),
+    row("in", "Masuk", p.in), row("out", "Keluar", p.out), row("", "Sisa", p.net));
+  tip.hidden = false;
+  const width = host.clientWidth;
+  // di samping titik yang dipilih supaya tidak tertutup
+  const left = center < width / 2 ? center + 20 : center - 20 - tip.offsetWidth;
+  tip.style.left = `${Math.max(4, Math.min(width - tip.offsetWidth - 4, left))}px`;
+  tip.style.top = "8px";
+}
+
+function bars(root, points, x, y, base, band) {
+  const bar = Math.max(3, Math.min(24, (band - 8) / 2));
+  points.forEach((p, i) => {
+    for (const [cls, left] of [["in", x(i) - bar - 1], ["out", x(i) + 1]]) {
+      if (p[cls] > 0) root.append(svg("path", { d: barPath(left, base, bar, Math.max(2, base - y(p[cls]))), class: `col ${cls}` }));
+    }
+  });
+}
+
+function lines(root, points, x, y, shown) {
+  for (const cls of shown) {
+    root.append(svg("path", { class: `line ${cls}`, d: points.map((p, i) => `${i ? "L" : "M"}${x(i)},${y(p[cls])}`).join("") }));
+    for (const [i, p] of points.entries()) {
+      // bentuk titiknya beda, supaya garisnya terbaca tanpa mengandalkan warna
+      root.append(cls === "in" ? svg("circle", { class: `dot ${cls}`, cx: x(i), cy: y(p[cls]), r: 4 })
+        : svg("rect", { class: `dot ${cls}`, x: x(i) - 3.5, y: y(p[cls]) - 3.5, width: 7, height: 7 }));
+    }
+  }
+}
+
+/** Gambar `points` ({title, short, in, out, net}) di `host`. `shown`: garis yang tampil, hanya untuk type "line". */
+export function drawChart(host, { type, label, points, shown = ["in", "out"] }) {
+  hideTips();
+  const width = host.clientWidth;
+  if (!width) return;   // kartunya sedang tersembunyi
+  const height = width < 500 ? 220 : 260;
+  const left = 52, right = 8, top = 12, bottom = 24;
+  const base = height - bottom;
+  const scale = shown.length ? shown : ["in", "out"];   // semua garis dimatikan: sumbunya tetap
+  const max = niceMax(Math.max(4, ...points.flatMap((p) => scale.map((cls) => p[cls]))));
+  const band = (width - left - right) / points.length;
+  const x = (i) => left + band * (i + 0.5);
+  const y = (v) => base - (v / max) * (base - top);
+  const root = svg("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "group", "aria-label": label });
+  for (let i = 0; i <= 4; i++) {
+    const v = (max / 4) * i;
+    const text = svg("text", { x: left - 6, y: y(v) + 4, class: "axis", "text-anchor": "end" });
+    text.textContent = rpShort(v).replace(",0 ", " ");
+    root.append(svg("line", { x1: left, x2: width - right, y1: y(v), y2: y(v), class: "grid" }), text);
+  }
+  const step = Math.ceil(32 / band);   // nama dilewati bila terlalu rapat; yang terakhir selalu ada
+  points.forEach((p, i) => {
+    const hit = svg("rect", { x: left + band * i, y: top, width: band, height: base - top, class: "bar-hit", tabindex: "0", role: "img",
+      "aria-label": `${p.title}: masuk ${rp(p.in)}, keluar ${rp(p.out)}, sisa ${rp(p.net)}` });
+    for (const ev of ["pointerenter", "pointerdown", "focus"]) hit.addEventListener(ev, () => showTip(host, p, hit, x(i)));
+    // di layar sentuh "leave" menyusul begitu jari diangkat, jadi nilainya dibiarkan tampil
+    hit.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse") hideTips(); });
+    hit.addEventListener("blur", hideTips);
+    root.append(hit);
+    if (type === "line" && (points.length - 1 - i) % step) return;
+    const name = svg("text", { x: x(i), y: height - 7, class: "axis", "text-anchor": "middle" });
+    name.textContent = p.short;
+    root.append(name);
+  });
+  if (type === "bar") bars(root, points, x, y, base, band);
+  else lines(root, points, x, y, shown);
+  host.replaceChildren(root);
+}
+
+document.addEventListener("pointerdown", (ev) => { if (!ev.target.closest(".bar-hit")) hideTips(); });

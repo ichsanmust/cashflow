@@ -5,10 +5,10 @@ from __future__ import annotations
 import re
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, StrictInt, StrictStr, ValidationError
 
-from cashflow import ledger
+from cashflow import importer, ledger
 from cashflow.ai import usage
 from cashflow.money import total
 from cashflow.timeutil import wib_datetime, wib_ts
@@ -80,15 +80,27 @@ def _id(tx_id: str) -> int:
     return int(tx_id)
 
 
-@router.get("/summary", dependencies=authed)
-def get_summary(request: Request, year: str | None = None):
-    now = _now()
+def _year(year: str | None = None) -> int:
     if year is None:
-        year = str(wib_datetime(now).year)
+        return wib_datetime(_now()).year
     if not _YEAR.fullmatch(year):
         raise HTTPException(422, f"Tahun harus antara {ledger.MIN_YEAR} dan {ledger.MAX_YEAR}")
+    return int(year)
+
+
+@router.get("/summary", dependencies=authed)
+def get_summary(request: Request, year: int = Depends(_year)):
     with request.app.state.session_factory() as s:
-        return {**ledger.year_summary(s, int(year), now), "current": ledger.current_month(s, _now()), "ai": usage.year(s, int(year))}
+        return {**ledger.year_summary(s, year, _now()), "current": ledger.current_month(s, _now()), "ai": usage.year(s, year)}
+
+
+@router.get("/export", dependencies=authed)
+def get_export(request: Request, year: int = Depends(_year)):
+    """Transaksi setahun sebagai CSV yang bisa diimpor lagi. Dibuat di memori, tidak ditulis ke disk."""
+    with request.app.state.session_factory() as s:
+        text = importer.to_csv(ledger.list_year(s, year))
+    return Response(text, media_type="text/csv; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="cashflow-{year}.csv"', "Cache-Control": "no-store"})
 
 
 @router.get("/transactions", dependencies=authed)

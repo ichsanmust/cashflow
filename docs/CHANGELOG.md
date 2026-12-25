@@ -41,6 +41,8 @@ git log --oneline -- cashflow/auth.py
 
 ### Fitur
 
+- `dbb4c7f` Resume punya chart garis Performa per tahun: semua tahun dalam satu chart, garis Masuk dan Keluar bisa dimatikan. Perlu restart aplikasi. Deploy: belum
+- `dbb4c7f` Export CSV per tahun di Resume, dengan kolom yang sama seperti impor; mengimpornya lagi tidak menggandakan data. Perlu restart aplikasi. Deploy: belum
 - `de5bcf9` Tombol mata di topbar mengganti semua angka uang di halaman dengan bintang; pilihannya diingat di perangkat itu. Isian form tetap memakai angka asli. Deploy: lokal sejak 2026-12-25; VPS belum
 - `0affc57` Ikon baru di menu dan tab browser: dompet emas di latar hitam. Deploy: lokal sejak 2026-12-25; VPS belum
 - `8e3950f` Transaksi bisa disaring: Semua, Pemasukan, atau Pengeluaran, dengan jumlahnya. Total di atas tetap total sebulan. Deploy: lokal sejak 2026-12-25; VPS belum

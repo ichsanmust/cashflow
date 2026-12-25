@@ -129,6 +129,11 @@ def list_month(s: Session, year: int, month: int) -> list[Transaction]:
     return _between(s, *month_range(year, month))
 
 
+def list_year(s: Session, year: int) -> list[Transaction]:
+    """Transaksi satu tahun WIB, terlama dulu."""
+    return _between(s, *year_range(year))[::-1]
+
+
 def totals(rows: Iterable[Transaction]) -> dict:
     """Masuk, keluar, dan sisa dari sekumpulan transaksi."""
     out = {"in": 0, "out": 0}
@@ -148,15 +153,19 @@ def current_month(s: Session, now: int) -> dict:
 
 
 def year_summary(s: Session, year: int, now: int) -> dict:
-    """Total setahun, 12 bulan, dan daftar tahun yang punya data (ditambah tahun berjalan), terbaru dulu."""
+    """Total setahun, 12 bulan, daftar tahun yang punya data (ditambah tahun berjalan) terbaru dulu, dan total tiap tahun."""
     rows = _between(s, *year_range(year))
     by_month: dict[int, list[Transaction]] = {m: [] for m in range(1, 13)}
     for t in rows:
         by_month[wib_datetime(t.occurred_ts).month].append(t)
-    years = {wib_datetime(ts).year for ts in s.scalars(select(Transaction.occurred_ts).distinct())}
+    by_year: dict[int, list] = {}
+    for t in s.execute(select(Transaction.tx_type, Transaction.occurred_ts, Transaction.amount, Transaction.deduction)):
+        by_year.setdefault(wib_datetime(t.occurred_ts).year, []).append(t)
     return {
         "year": year,
-        "years": sorted(years | {wib_datetime(now).year}, reverse=True),
+        "years": sorted(by_year.keys() | {wib_datetime(now).year}, reverse=True),
         "totals": totals(rows),
         "months": [{"month": m, **totals(by_month[m]), "count": len(by_month[m])} for m in by_month],
+        # tahun kosong di tengah tetap ada, supaya jarak di chart benar
+        "yearly": [{"year": y, **totals(by_year.get(y, []))} for y in range(min(by_year), max(by_year) + 1)] if by_year else [],
     }
