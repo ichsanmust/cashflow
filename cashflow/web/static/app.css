@@ -358,7 +358,7 @@ tr.sel td.muted, tr.sel td .muted, tr.pick:hover td.muted, tr.pick:hover td .mut
   position: fixed; inset: auto; margin: 0;
   width: max-content; max-width: min(300px, calc(100vw - 16px)); padding: 10px 12px;
   background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
-  color: var(--text); font-size: var(--fs-sm); line-height: 1.45;
+  color: var(--text); font-size: var(--fs-sm); line-height: 1.45; white-space: pre-line;
 }
 .info-tip[role="status"]:not(:empty):not(:popover-open) { display: none; }
 .info-tip[role="status"]:not(:empty) { display: block; }
@@ -592,6 +592,33 @@ body.modal-open { overflow: hidden; }
 }
 
 /* ---- Resume dan Transaksi ---- */
+.now { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; }
+.now-main, .now-card { display: flex; flex-direction: column; min-width: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.now-main { background: linear-gradient(135deg, rgba(29, 155, 240, 0.16), transparent 65%), var(--card); border-color: rgba(29, 155, 240, 0.35); }
+.now-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.now-head h2 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.now-day { padding: 3px 10px; border-radius: 999px; background: var(--surface-hover); color: var(--text-soft); font-size: var(--fs-xs); white-space: nowrap; }
+.now-lbl { color: var(--text-soft); font-size: var(--fs-xs); font-weight: 600; }
+.now-net { font-size: 30px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.now-net.up { color: var(--up); }
+.now-net.down { color: var(--down-text); }
+.now-bar { height: 6px; margin-top: 12px; overflow: hidden; border-radius: 999px; background: var(--line); }
+.now-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.now-bar.over i { background: var(--down); }
+.now-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; color: var(--text-soft); font-size: var(--fs-sm); }
+.now-foot .link { position: relative; white-space: nowrap; }
+.now-foot .link::before { content: ""; position: absolute; inset: -12px; }
+.now-card { justify-content: center; gap: 4px; }
+.now-card .now-lbl::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--up); }
+.now-card.out .now-lbl::before { background: var(--down); }
+.now-val { font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
+.now-note { color: var(--text-soft); font-size: var(--fs-xs); }
+@media (max-width: 767px) {
+  .now { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .now-main { grid-column: 1 / -1; }
+  .now-card { padding: 14px; }
+  .now-val { font-size: 16px; }
+}
 .ledger .section-head h3 { margin: 0; font-size: var(--fs-title); font-weight: 700; letter-spacing: -0.01em; }
 .ledger .section-head .btn { margin-left: auto; }
 .ledger .sec-body { padding: 0 18px 16px; }
@@ -628,6 +655,7 @@ body.modal-open { overflow: hidden; }
 .month-nav .pill { min-width: 44px; min-height: 40px; font-size: 18px; }
 .month-nav .pill:disabled { opacity: .45; cursor: default; }
 .tx-table .desc { overflow-wrap: anywhere; min-width: 0; }
+.tx-table .desc .info { margin-left: 8px; vertical-align: -3px; }
 .tx-table .sub { display: block; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
 .tx-table .amount .label { display: block; }
 .tx-table .row-actions { white-space: nowrap; }
@@ -704,4 +732,20 @@ body.dropping::after {
   content: "Lepas untuk menambah transaksi dari file ini"; position: fixed; inset: 12px; z-index: 50; pointer-events: none;
   display: grid; place-items: center; padding: 20px; text-align: center; font-size: 18px; font-weight: 700;
   background: rgba(0, 0, 0, 0.82); border: 2px dashed var(--accent); border-radius: var(--radius);
+}
+
+/* ---- layar sentuh: Legion Tab Gen 3 (tegak 800px, mendatar 1280px) dan iPhone 15 Pro (393px) ---- */
+@media (hover: none) and (pointer: coarse) {
+  :root { --pill-h: 44px; }
+  .tab, .linkbtn, .pill, .month-nav .pill, .tx-table .row-actions .btn, .llm-table .llm-btns .btn, .section-head select { min-height: 44px; }
+  .linkbtn { padding: 0 16px; }
+  .info::before { inset: -14px; }
+  .months td { padding-top: 12px; padding-bottom: 12px; }
+  /* di bawah 16px Safari iPhone memperbesar halaman saat isian disentuh */
+  input, select, textarea { font-size: 16px !important; }
+}
+/* iPhone mendatar: isi tidak tertutup Dynamic Island dan garis home */
+@media (min-width: 768px) {
+  .nav { padding-left: max(22px, env(safe-area-inset-left)); padding-right: max(22px, env(safe-area-inset-right)); }
+  .page { padding: 18px max(20px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
 }

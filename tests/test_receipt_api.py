@@ -22,7 +22,7 @@ def answer(monkeypatch):
     """Jawaban AI berikutnya; Exception dilempar."""
     box = [Receipt("out", NOW - 3600, "Toko A", 25_000, 1_000, "admin", 26_000)]
 
-    async def read(sf, parts, now):
+    async def read(sf, parts, now, source_hash):
         if isinstance(box[0], Exception):
             raise box[0]
         return box[0]

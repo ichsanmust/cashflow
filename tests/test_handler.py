@@ -69,7 +69,7 @@ class Bot:
     def __init__(self, sf, read=None):
         self.sf, self.tg, self.seen = sf, FakeTelegram(), []
 
-        async def ok(st, images, now):
+        async def ok(st, images, now, source_hash):
             self.seen.append((images, now))
             return RECEIPT
         self.h = Handler(sf, self.tg, read=read or ok, now=lambda: NOW + 9)
@@ -111,7 +111,7 @@ def bot(session_factory):
 
 
 def answering(session_factory, error):
-    async def read(st, images, now):
+    async def read(st, images, now, source_hash):
         raise error
     return Bot(session_factory, read)
 
@@ -482,7 +482,7 @@ async def test_cancel_is_not_hidden_by_a_database_error(bot, monkeypatch):
 
 
 async def test_transfer_is_saved_only_after_choosing_the_type(session_factory, bot):
-    async def transfer(st, images, now):
+    async def transfer(st, images, now, source_hash):
         return Receipt(None, NOW - 60, "Transfer dari A ke B", 50_000, 0, None, 50_000)
     bot.h._read = transfer
     await bot.photo()

@@ -134,6 +134,10 @@ Pilihan tahun berisi tahun yang punya data dan tahun berjalan. Tap satu bulan me
 
 **Token AI (ditambahkan 2026-12-25):** di bawah daftar bulan tampil berapa kali AI membaca gambar serta token input dan outputnya, setahun dan per bulan, menurut waktu gambarnya dikirim. Dicatat per panggilan di tabel `ai_usage`, termasuk yang gagal atau tidak jadi disimpan karena tetap ditagih. Tombol tes di Setting tidak dihitung.
 
+**Kartu bulan berjalan dan token per transaksi (ditambahkan 2026-12-25):** paling atas di Resume tampil bulan ini (tidak ikut pilihan tahun): sisa, persen pemasukan yang terpakai, masuk, dan keluar, dibanding bulan lalu sampai tanggal yang sama. Di Transaksi, yang berasal dari gambar punya ikon i berisi token input dan output, dicocokkan lewat `source_hash` di `ai_usage`. File yang dibaca beberapa kali dijumlahkan.
+
+**Perangkat (ditambahkan 2026-12-25):** sama dengan BTC AI Bot: iPhone 15 Pro (393px), Lenovo Legion Tab Gen 3 (tegak 800px, mendatar 1280px), dan laptop. Di layar sentuh, tombol dan isian minimal 44px.
+
 ### Transaksi
 Daftar satu bulan, terbaru di atas, dengan total bulan itu. Ada tombol tambah (form manual), ubah, dan hapus dengan konfirmasi. Form menampilkan total yang langsung dihitung. Saat menambah, pemilik bisa mengunggah gambar atau PDF (maksimal 10 MB): AI mengisi form, pemilik mengecek lalu menyimpan. Filenya tidak disimpan.
 

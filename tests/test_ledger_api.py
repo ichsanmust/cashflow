@@ -18,7 +18,7 @@ def test_create_and_list(client):
     item = r.json()
     assert item == {**BASE, "id": item["id"], "total": 11000}
     body = client.get("/api/transactions?month=2026-12").json()
-    assert body == {"month": "2026-12", "totals": {"in": 0, "out": 11000, "net": -11000}, "items": [item]}
+    assert body == {"month": "2026-12", "totals": {"in": 0, "out": 11000, "net": -11000}, "items": [{**item, "ai": None}]}
     assert client.get("/api/transactions?month=2026-11").json()["items"] == []
 
 

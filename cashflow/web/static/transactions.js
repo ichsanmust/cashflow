@@ -1,6 +1,7 @@
 // Transaksi: daftar satu bulan, form tambah/ubah, dan hapus dengan konfirmasi.
 import { amountText, formatRp, groupInput, MAX_AMOUNT, parseAmount, tooLarge, total } from "/static/money.js";
 import { catchFiles, dropzone } from "/static/dropzone.js";
+import { infoIcon } from "/static/info.js";
 import { api, ApiError, busy, el, errorText, initShell, live, loadError, MONTHS, upload, wibNow } from "/static/shell.js";
 
 const $ = (id) => document.getElementById(id);
@@ -53,6 +54,14 @@ function tile(label, value, cls) {
     el("span", { class: `cyc-tile-main num ${cls}`, text: formatRp(value) }));
 }
 
+/** Isi ikon i di transaksi yang berasal dari gambar. */
+function tokenText(ai) {
+  if (!ai.calls) return "Dibaca AI sebelum token per transaksi dicatat.";
+  return ["Token AI untuk membaca gambar", `Input: ${amountText(ai.input)}`, `Output: ${amountText(ai.output)}`,
+    ai.calls > 1 && `Dibaca ${ai.calls} kali, semuanya dijumlahkan.`,
+    ai.unknown && "Sebagian tidak dilaporkan penyedia AI."].filter(Boolean).join("\n");
+}
+
 function row(item, fresh) {
   const income = item.type === "in";
   const extra = item.deduction
@@ -60,7 +69,8 @@ function row(item, fresh) {
       (item.deduction_note ? ` (${item.deduction_note})` : "")
     : "";
   return el("tr", { class: fresh && "fresh" },
-    el("td", { class: "desc" }, item.description, extra && el("span", { class: "sub", text: extra })),
+    el("td", { class: "desc" }, item.description,
+      item.ai && infoIcon(`token AI ${item.description}`, tokenText(item.ai)), extra && el("span", { class: "sub", text: extra })),
     el("td", { class: "muted num", text: when(item.occurred_at) }),
     el("td", { class: "r amount" },
       el("span", { class: "label", text: income ? "Pemasukan" : "Pengeluaran" }),

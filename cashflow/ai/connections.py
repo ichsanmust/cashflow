@@ -161,7 +161,7 @@ def client_for(c: AIConnection):
     return KINDS[c.kind](c.base_url, key, thinking=c.thinking)
 
 
-async def read_active(session_factory, images: list[bytes], now: int) -> Receipt:
+async def read_active(session_factory, images: list[bytes], now: int, source_hash: str | None = None) -> Receipt:
     """Baca struk dengan koneksi yang sedang dipakai. Database tidak ditahan selama menunggu AI."""
     with session_factory() as s:
         cid = active_id(s)
@@ -170,4 +170,4 @@ async def read_active(session_factory, images: list[bytes], now: int) -> Receipt
             raise NotConfigured("Koneksi AI belum diisi. Lengkapi di menu Setting.")
         client, model = client_for(c), c.model
     return await receipt.read(client, model, images, now,
-                              on_usage=lambda i, o: usage.record(session_factory, model, i, o, now))
+                              on_usage=lambda i, o: usage.record(session_factory, model, i, o, now, source_hash))

@@ -137,6 +137,16 @@ def totals(rows: Iterable[Transaction]) -> dict:
     return {**out, "net": out["in"] - out["out"]}
 
 
+def current_month(s: Session, now: int) -> dict:
+    """Bulan berjalan, dengan bulan lalu sampai tanggal yang sama sebagai pembanding."""
+    today = wib_datetime(now)
+    start, end = month_range(today.year, today.month)
+    before, _ = month_range(today.year - (today.month == 1), (today.month - 2) % 12 + 1)
+    rows = _between(s, start, end)
+    return {"month": f"{today:%Y-%m}", "day": today.day, "days": (end - start) // 86400, **totals(rows), "count": len(rows),
+            "prev": totals(_between(s, before, min(before + today.day * 86400, start)))}
+
+
 def year_summary(s: Session, year: int, now: int) -> dict:
     """Total setahun, 12 bulan, dan daftar tahun yang punya data (ditambah tahun berjalan), terbaru dulu."""
     rows = _between(s, *year_range(year))

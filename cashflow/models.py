@@ -49,6 +49,7 @@ class AIUsage(Base):
     model: Mapped[str] = mapped_column(String(100))
     input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)  # NULL: tidak dilaporkan penyedia
     output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    source_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)  # sidik file, sama dengan di transaksinya
 
 
 class UserSession(Base):

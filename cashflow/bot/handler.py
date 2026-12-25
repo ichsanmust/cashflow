@@ -245,9 +245,10 @@ class Handler:
                         drafts.opened(s, d.id)
                 except Exception:   # jangan menutupi pembatalan saat app berhenti; sisa hitungan 1 tidak berbahaya
                     log.exception("hitungan percobaan gambar tidak tersimpan")
-            r = await self._read(self._sf, parts, d.created_ts)
+            source_hash = hashlib.sha256(data).hexdigest()
+            r = await self._read(self._sf, parts, d.created_ts, source_hash)
             with self._sf() as s:
-                drafts.fill(s, s.get(Draft, d.id), r, hashlib.sha256(data).hexdigest())
+                drafts.fill(s, s.get(Draft, d.id), r, source_hash)
             return None
         except images.Unsupported as e:
             return str(e)

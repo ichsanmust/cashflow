@@ -1,7 +1,9 @@
 import pytest
 
+from cashflow import ledger
 from cashflow.ai import connections, receipt, usage
 from cashflow.ai.llm import LLMError, LLMResult
+from cashflow.ledger import TxInput
 from cashflow.models import AIUsage
 from conftest import NOW
 
@@ -55,3 +57,28 @@ def test_summary_groups_by_wib_month(client, session_factory):
         {"month": 1, "calls": 1, "input": 9, "output": 9, "unknown": 0}, {"month": 12, "calls": 2, "input": 150, "output": 15, "unknown": 0}]}
     assert [(m["month"], m["input"]) for m in client.get("/api/summary?year=2025").json()["ai"]["months"]] == [(11, 7), (12, 3)]
     assert client.get("/api/summary?year=2024").json()["ai"]["months"] == []
+
+
+async def test_tokens_follow_the_file_to_its_transaction(client, session, session_factory):
+    now, h, old = NOW, "a" * 64, "b" * 64
+    for source_hash in (h, None, old):
+        ledger.create(session, TxInput("out", now, "x", 5000), now, source_hash=source_hash)
+    session.commit()
+    usage.record(session_factory, "m", 100, 10, now, h)
+    usage.record(session_factory, "m", None, 5, now, h)
+    usage.record(session_factory, "m", 7, 7, now)
+    items = client.get("/api/transactions?month=2026-12").json()["items"]
+    empty = {"calls": 0, "input": 0, "output": 0, "unknown": 0}
+    assert sorted((i["ai"] for i in items), key=str) == sorted(
+        [{"calls": 2, "input": 100, "output": 15, "unknown": 1}, None, empty], key=str)
+
+
+async def test_reading_records_the_file(session, session_factory, monkeypatch):
+    connections.save(session, CONN)
+
+    class Client:
+        async def chat(self, *_):
+            return LLMResult(GOOD, 3, 4, 1)
+    monkeypatch.setattr(connections, "client_for", lambda c: Client())
+    await connections.read_active(session_factory, [b"x"], NOW, "c" * 64)
+    assert usage.by_file(session, {"c" * 64})["c" * 64]["input"] == 3

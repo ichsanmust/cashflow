@@ -111,6 +111,38 @@ function monthRow(year, m) {
     el("td", { class: "r muted go", text: "›", "aria-hidden": "true" }));
 }
 
+/** "12% lebih banyak dari bulan lalu"; pembandingnya bulan lalu sampai tanggal yang sama. */
+function versus(value, before) {
+  if (!before) return "";
+  const pct = Math.round((Math.abs(value - before) / before) * 100);
+  if (!pct) return "Sama dengan bulan lalu";
+  return pct > 999 ? "Jauh di atas bulan lalu" : `${value > before ? "▲" : "▼"} ${pct}% dari bulan lalu`;
+}
+
+/** Kartu bulan berjalan: selalu bulan ini, tahun mana pun yang dipilih di bawahnya. */
+function renderNow(c) {
+  const name = `${MONTHS[Number(c.month.slice(5)) - 1]} ${c.month.slice(0, 4)}`;
+  const used = c.in ? Math.round((c.out / c.in) * 100) : null;
+  const card = (cls, label, value, note) => el("div", { class: `now-card ${cls}` },
+    el("span", { class: "now-lbl", text: label }), el("span", { class: "now-val num", text: formatRp(value) }),
+    note && el("span", { class: "now-note", text: note }));
+  const bar = el("i");
+  bar.style.width = `${Math.min(100, used ?? 0)}%`;
+  $("now").replaceChildren(
+    el("div", { class: "now-main" },
+      el("div", { class: "now-head" }, el("h2", { text: name }), el("span", { class: "now-day", text: `Hari ${c.day} dari ${c.days}` })),
+      el("span", { class: "now-lbl", text: "Sisa bulan ini" }),
+      el("span", { class: `now-net num ${sign(c.net)}`, text: formatRp(c.net) }),
+      used !== null && el("div", { class: `now-bar ${used > 100 ? "over" : ""}`, "aria-hidden": "true" }, bar),
+      el("div", { class: "now-foot" },
+        el("span", { text: !c.count ? "Belum ada transaksi bulan ini" : used === null ? "Belum ada pemasukan" : `${amountText(used)}% pemasukan terpakai` }),
+        el("a", { class: "link", href: `/transactions?month=${c.month}`, text: c.count ? `${amountText(c.count)} transaksi ›` : "Tambah ›" }))),
+    card("in", "Masuk", c.in, versus(c.in, c.prev.in)),
+    card("out", "Keluar", c.out, versus(c.out, c.prev.out)));
+  $("now").title = c.prev.in || c.prev.out ? `Dibandingkan dengan bulan lalu sampai tanggal ${c.day}` : "";
+  $("now").hidden = false;
+}
+
 /** Token menurut bulan gambarnya dikirim, bukan tanggal di struknya. */
 function renderAi(ai) {
   $("ai-sec").hidden = !ai.calls;
@@ -128,6 +160,7 @@ function renderAi(ai) {
 
 function render() {
   const d = view.data;
+  renderNow(d.current);
   const years = [...new Set([...d.years, d.year])].sort((a, b) => b - a);
   $("year").replaceChildren(...years.map((v) => el("option", { value: String(v), text: String(v) })));
   $("year").value = String(d.year);

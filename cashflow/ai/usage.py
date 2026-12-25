@@ -20,11 +20,12 @@ def _count(value) -> int | None:
     return value if type(value) is int and 0 <= value <= _MAX else None
 
 
-def record(session_factory, model: str, input_tokens, output_tokens, now: int) -> None:
+def record(session_factory, model: str, input_tokens, output_tokens, now: int, source_hash: str | None = None) -> None:
     """Gagal mencatat tidak boleh menggagalkan pembacaan struknya."""
     try:
         with session_factory() as s:
-            s.add(AIUsage(ts=now, model=model, input_tokens=_count(input_tokens), output_tokens=_count(output_tokens)))
+            s.add(AIUsage(ts=now, model=model, input_tokens=_count(input_tokens), output_tokens=_count(output_tokens),
+                          source_hash=source_hash))
             s.commit()
     except Exception:
         log.exception("pemakaian token tidak tercatat")
@@ -33,6 +34,15 @@ def record(session_factory, model: str, input_tokens, output_tokens, now: int) -
 def _sum(rows: list[AIUsage]) -> dict:
     return {"calls": len(rows), "input": sum(r.input_tokens or 0 for r in rows), "output": sum(r.output_tokens or 0 for r in rows),
             "unknown": sum(r.input_tokens is None or r.output_tokens is None for r in rows)}
+
+
+def by_file(s: Session, hashes: set[str]) -> dict[str, dict]:
+    """Pemakaian per file gambar, semua pembacaannya dijumlahkan. File yang tidak tercatat berisi calls 0."""
+    rows: dict[str, list[AIUsage]] = {h: [] for h in hashes}
+    if hashes:
+        for r in s.scalars(select(AIUsage).where(AIUsage.source_hash.in_(hashes))):
+            rows[r.source_hash].append(r)
+    return {h: _sum(rows[h]) for h in rows}
 
 
 def year(s: Session, y: int) -> dict:

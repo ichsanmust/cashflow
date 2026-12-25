@@ -34,12 +34,13 @@ async def _file(request: Request) -> bytes:
 async def post_receipt(request: Request):
     """Isi permintaan: file gambar atau PDF apa adanya."""
     data, now = await _file(request), _now()
+    source_hash = hashlib.sha256(data).hexdigest()
     progress = Progress(request.app.state.hub, request.headers.get("x-progress-id"))
     try:
         progress("Menyiapkan gambar")
         parts = await asyncio.to_thread(images.prepare, data)
         progress("AI sedang membaca")
-        r = await connections.read_active(request.app.state.session_factory, parts, now)
+        r = await connections.read_active(request.app.state.session_factory, parts, now, source_hash)
     except images.Unsupported as e:
         raise HTTPException(422, str(e)) from None
     except receipt.NotConfigured as e:
@@ -47,7 +48,7 @@ async def post_receipt(request: Request):
     except receipt.ReadFailed as e:
         raise HTTPException(502, f"File gagal dibaca ({e}). Coba lagi, atau isi sendiri.") from None
     d = Draft(created_ts=now)
-    drafts.take(d, r, hashlib.sha256(data).hexdigest())
+    drafts.take(d, r, source_hash)
     d.printed_total, d.time_guessed = None, False   # dua peringatan ini dibuat di form, mengikuti isian terakhir
     with request.app.state.session_factory() as s:
         notes = drafts.warnings(s, d)

@@ -88,7 +88,7 @@ async def get_summary(request: Request, year: str | None = None):
     if not _YEAR.fullmatch(year):
         raise HTTPException(422, f"Tahun harus antara {ledger.MIN_YEAR} dan {ledger.MAX_YEAR}")
     with request.app.state.session_factory() as s:
-        return {**ledger.year_summary(s, int(year), now), "ai": usage.year(s, int(year))}
+        return {**ledger.year_summary(s, int(year), now), "current": ledger.current_month(s, _now()), "ai": usage.year(s, int(year))}
 
 
 @router.get("/transactions", dependencies=authed)
@@ -100,7 +100,9 @@ async def get_transactions(request: Request, month: str | None = None):
         raise HTTPException(422, "Bulan harus berbentuk YYYY-MM, contoh 2026-12")
     with request.app.state.session_factory() as s:
         rows = ledger.list_month(s, int(m[1]), int(m[2]))
-        return {"month": month, "totals": ledger.totals(rows), "items": [_item(t) for t in rows]}
+        reads = usage.by_file(s, {t.source_hash for t in rows if t.source_hash})   # ai null: diisi tangan
+        return {"month": month, "totals": ledger.totals(rows), "items": [
+            {**_item(t), "ai": reads.get(t.source_hash)} for t in rows]}
 
 
 @router.post("/transactions", status_code=201, dependencies=mutating)
