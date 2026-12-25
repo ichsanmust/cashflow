@@ -1,0 +1,58 @@
+import re
+from pathlib import Path
+
+import pytest
+
+from cashflow.web import import_api
+
+STATIC = Path(__file__).resolve().parents[1] / "cashflow" / "web" / "static"
+
+
+@pytest.mark.parametrize("url, script", [("/", "summary.js"), ("/transactions", "transactions.js"),
+                                         ("/transactions?month=2026-12", "transactions.js"),
+                                         ("/settings", "settings.js")])
+def test_pages_load_without_inline_script(client, url, script):
+    r = client.get(url)
+    assert r.status_code == 200
+    assert f'src="/static/{script}"' in r.text
+    for tag in re.findall(r"<script\b[^>]*>", r.text):
+        assert "src=" in tag
+    assert not re.search(r"\son[a-z]+\s*=", r.text)   # tanpa handler inline
+    assert client.get(f"/static/{script}").status_code == 200
+
+
+@pytest.mark.parametrize("url", ["/", "/transactions", "/settings"])
+def test_pages_need_login(anon_client, url):
+    r = anon_client.get(url)
+    assert r.status_code == 303 and r.headers["location"] == "/login"
+
+
+@pytest.mark.parametrize("name", ["summary.js", "transactions.js", "money.js", "settings.js", "info.js"])
+def test_scripts_never_use_inner_html(name):
+    assert "innerHTML" not in (STATIC / name).read_text()
+
+
+def test_settings_page_has_every_form(client):
+    text = client.get("/settings").text
+    for name in ("settings-form", "ai-manage", "telegram-group", "test-telegram", "ai-active", "import-form", "password-form"):
+        assert f'id="{name}"' in text
+
+
+def test_settings_side_column_rules_cannot_match_the_main_column():
+    """Warna aksen dan tombol selebar kartu milik kolom samping; di kolom utama teks tombol biru jadi tak terbaca."""
+    css = re.sub(r"/\*.*?\*/", "", (STATIC / "app.css").read_text(), flags=re.S)
+    selectors = [s.strip() for block in re.findall(r"([^{}]+)\{", css) for s in block.split(",")]
+    side_only = [s for s in selectors if s.startswith(".settings") and ("nth-child" in s or ".stack >" in s
+                                                                        or ("col" in s and ".actions" in s))]
+    assert side_only and all(".side-col" in s for s in side_only if ".main-col" not in s)
+    assert not [s for s in selectors if ".main-col" in s and "nth-child" in s]
+    assert ".settings .stack .actions" not in selectors and ".settings .stack .actions .btn" not in selectors
+    html = (STATIC / "settings.html").read_text()
+    columns = re.findall(r'<div class="(stack[^"]*)">', html)
+    assert columns == ["stack main-col", "stack side-col"]
+
+
+def test_settings_page_checks_the_same_size_limit_as_the_server():
+    js = (STATIC / "settings.js").read_text()
+    found = re.search(r"const MAX_IMPORT = ([\d *]+);", js)
+    assert found and eval(found[1]) == import_api.MAX_BODY

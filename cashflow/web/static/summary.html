@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Resume - Cashflow</title>
+<link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header id="nav"></header>
+<main class="page ledger stack">
+  <section class="now" id="now" aria-label="Bulan berjalan" hidden></section>
+  <section class="section">
+    <div class="section-head">
+      <h3>Resume</h3>
+      <select id="year" aria-label="Tahun"></select>
+    </div>
+    <div class="sec-body" id="totals"><div class="empty">Memuat&hellip;</div></div>
+  </section>
+  <section class="section" id="chart-sec" hidden>
+    <div class="section-head"><h3>Masuk vs Keluar</h3><span class="aside">ketuk bulan untuk nilainya</span></div>
+    <div class="chart-wrap">
+      <div id="chart"></div>
+      <div class="chart-tip" id="tip" hidden></div>
+    </div>
+    <div class="legend">
+      <span><span class="leg-sw in"></span> Masuk</span>
+      <span><span class="leg-sw out"></span> Keluar</span>
+    </div>
+  </section>
+  <section class="section" id="months-sec" hidden>
+    <div class="section-head"><h3>Per bulan</h3></div>
+    <div id="months"></div>
+  </section>
+  <section class="section" id="ai-sec" hidden>
+    <div class="section-head"><h3>Token AI</h3><span class="aside">untuk membaca gambar</span></div>
+    <div class="sec-body" id="ai-totals"></div>
+    <div id="ai-months"></div>
+  </section>
+</main>
+<script type="module" src="/static/summary.js"></script>
+</body>
+</html>

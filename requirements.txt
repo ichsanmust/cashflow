@@ -1,0 +1,14 @@
+# Versi dikunci (diuji 2026-12-25). Naikkan dengan sengaja, lalu jalankan .venv/bin/pytest.
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
+httpx==0.29.0
+sqlalchemy==2.1.10
+pymysql==1.2.4
+alembic==1.20.1
+pydantic==2.14.4
+pydantic-settings==2.16.4
+cryptography==51.0.1
+anthropic==2.25.0
+pillow==13.0.0
+pypdfium2==5.16.0
+openpyxl==3.1.5

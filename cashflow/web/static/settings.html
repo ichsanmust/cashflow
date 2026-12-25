@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Setting - Cashflow</title>
+<link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header id="nav"></header>
+<main class="page settings">
+  <div id="load-box"></div>
+  <div class="grid-main">
+    <div class="stack main-col">
+      <section class="section">
+        <div class="section-head"><h3>Pengaturan app</h3><span class="aside">berlaku tanpa restart</span></div>
+        <form class="sec-body" id="settings-form" novalidate>
+          <label class="check" for="tg-enabled">
+            <input id="tg-enabled" name="bot_enabled" type="checkbox">
+            <span>Bot aktif <span class="muted">· membaca pesan Telegram</span></span>
+          </label>
+          <p class="error" data-error="bot_enabled" role="alert"></p>
+          <details class="set-group" id="telegram-group">
+            <summary><span class="set-title">Telegram</span><span class="set-sum" id="telegram-sum">Memuat&hellip;</span></summary>
+            <div class="set-body">
+              <ol class="note">
+                <li>Buat bot di @BotFather.</li>
+                <li>Isi token di sini, lalu tekan Simpan.</li>
+                <li>Nyalakan Bot aktif, lalu tekan Simpan.</li>
+                <li>Kirim /start ke bot itu.</li>
+                <li>Salin chat ID yang dibalas bot ke sini.</li>
+              </ol>
+              <p class="note">Jangan pakai token yang dipakai app BTC. Bot aktif cukup di satu tempat saja: di Mac atau di VPS.</p>
+              <div class="form-grid">
+                <div>
+                  <div class="field">
+                    <label for="tg-token">Token bot Telegram</label>
+                    <input id="tg-token" name="telegram_bot_token" type="password" autocomplete="new-password" spellcheck="false">
+                    <p class="error" data-error="telegram_bot_token" role="alert"></p>
+                  </div>
+                  <label class="check" for="clear-token" hidden>
+                    <input id="clear-token" name="clear_telegram_bot_token" type="checkbox">
+                    <span>Hapus token tersimpan</span>
+                  </label>
+                </div>
+                <div>
+                  <div class="field">
+                    <label for="tg-chat">Chat ID Telegram</label>
+                    <input id="tg-chat" name="telegram_chat_id" type="text" inputmode="numeric" autocomplete="off" spellcheck="false">
+                    <p class="error" data-error="telegram_chat_id" role="alert"></p>
+                  </div>
+                  <label class="check" for="clear-chat" hidden>
+                    <input id="clear-chat" name="clear_telegram_chat_id" type="checkbox">
+                    <span>Hapus chat ID tersimpan</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </details>
+          <details class="set-group" id="ai-manage">
+            <summary><span class="set-title">Kelola koneksi AI</span><span class="set-sum" id="ai-sum">Memuat&hellip;</span></summary>
+            <div class="set-body">
+              <div id="ai-list"><div class="muted">Memuat&hellip;</div></div>
+              <p class="note" id="ai-list-msg" role="status"></p>
+              <button class="btn" type="button" id="ai-add">Tambah koneksi</button>
+            </div>
+          </details>
+          <div class="actions save-bar">
+            <button class="btn primary" type="submit" id="settings-save" disabled>Simpan</button>
+            <span class="note" id="settings-msg" role="status"></span>
+          </div>
+        </form>
+      </section>
+
+      <details class="section" id="import-box">
+        <summary class="section-head"><h3>Impor data lama</h3><span class="aside">Excel atau CSV</span></summary>
+        <form class="sec-body" id="import-form" novalidate>
+          <div id="import-zone"></div>
+          <p class="note" id="import-msg" role="status"></p>
+          <div id="import-preview" hidden>
+            <div class="form-grid" id="import-columns"></div>
+            <div id="import-result"></div>
+            <div class="actions">
+              <button class="btn primary" type="submit" id="import-commit" disabled>Impor 0 transaksi</button>
+              <div id="commit-bar"></div>
+              <p class="error" id="commit-error" role="alert"></p>
+            </div>
+          </div>
+        </form>
+      </details>
+    </div>
+
+    <div class="stack side-col">
+      <section class="section">
+        <div class="section-head"><h3>Koneksi AI</h3><span class="aside">sedang dipakai</span></div>
+        <div class="sec-body">
+          <div id="ai-active"><div class="muted">Memuat&hellip;</div></div>
+          <p class="note" id="ai-active-msg" role="status"></p>
+        </div>
+      </section>
+      <section class="section">
+        <div class="section-head"><h3>Tes Telegram</h3><span class="aside">memakai setting yang tersimpan</span></div>
+        <div class="sec-body">
+          <div class="kv bot-status"><span class="k">Status bot</span><span class="v" id="bot-state">Memuat&hellip;</span></div>
+          <div class="reason" id="bot-detail" hidden></div>
+          <div class="actions">
+            <button class="btn" type="button" id="test-telegram" disabled>Tes kirim Telegram</button>
+            <span class="note" id="test-telegram-msg" role="status"></span>
+          </div>
+        </div>
+      </section>
+      <section class="section">
+        <div class="section-head"><h3>Ganti password</h3></div>
+        <form class="sec-body" id="password-form" novalidate>
+          <div class="field">
+            <label for="pw-old">Password lama</label>
+            <input id="pw-old" name="old" type="password" autocomplete="current-password" required>
+            <p class="error" data-error="old" role="alert"></p>
+          </div>
+          <div class="field">
+            <label for="pw-new">Password baru</label>
+            <input id="pw-new" name="new" type="password" autocomplete="new-password" required>
+            <p class="error" data-error="new" role="alert"></p>
+          </div>
+          <div class="field">
+            <label for="pw-confirm">Ulangi password baru</label>
+            <input id="pw-confirm" name="confirm" type="password" autocomplete="new-password" required>
+            <p class="error" data-error="confirm" role="alert"></p>
+          </div>
+          <div class="actions">
+            <button class="btn" type="submit">Ganti password</button>
+            <span class="note" id="password-msg" role="status"></span>
+          </div>
+        </form>
+      </section>
+    </div>
+  </div>
+</main>
+<script type="module" src="/static/settings.js"></script>
+</body>
+</html>
