@@ -42,8 +42,8 @@ git log --oneline -- cashflow/auth.py
 ### Fitur
 
 - `a6373bc` Kotak cari di Transaksi: kata di keterangan atau nominal, di semua bulan. Perlu restart aplikasi. Deploy: belum
-- `a6373bc` Daftar Transaksi dibagi 25 per halaman. Deploy: belum
-- `f109e3f` Chart Masuk vs Keluar dan Performa per tahun terlipat saat halaman dibuka; garis performa melengkung halus. Deploy: belum
+- `a6373bc` Daftar Transaksi dibagi 25 per halaman. Deploy: lokal sejak 2026-12-25; VPS belum
+- `f109e3f` Chart Masuk vs Keluar dan Performa per tahun terlipat saat halaman dibuka; garis performa melengkung halus. Deploy: lokal sejak 2026-12-25; VPS belum
 - `306c0bb` Chart Performa per tahun punya garis Sisa yang juga bisa dimatikan; sumbunya turun ke bawah nol bila Sisa minus. Deploy: lokal sejak 2026-12-25; VPS belum
 - `dbb4c7f` Resume punya chart garis Performa per tahun: semua tahun dalam satu chart, garis Masuk dan Keluar bisa dimatikan. Perlu restart aplikasi. Deploy: lokal sejak 2026-12-25; VPS belum
 - `dbb4c7f` Export CSV per tahun di Resume, dengan kolom yang sama seperti impor; mengimpornya lagi tidak menggandakan data. Perlu restart aplikasi. Deploy: lokal sejak 2026-12-25; VPS belum
