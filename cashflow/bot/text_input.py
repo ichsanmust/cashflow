@@ -23,10 +23,10 @@ _MIN_BARE = 100   # "25" tanpa satuan hampir pasti bukan Rp 25
 _MONEY = rf"[0-9][0-9.,]*\s*{_UNIT}|[0-9]{{1,3}}(?:[.,][0-9]{{3}})+\b"
 _HAS_MONEY = re.compile(_MONEY, re.IGNORECASE)
 # sisa nominal yang terpotong di awal keterangan: "1 juta 500 ribu", "25 000", "25 ribuan"
-_CUT_AMOUNT = re.compile(rf"(?:{_MONEY}|{_UNIT}|rupiah\b|ribuan\b|jutaan\b)", re.IGNORECASE)
+_CUT_AMOUNT = re.compile(rf"(?:{_MONEY}|{_UNIT}(?!-)|rupiah\b|ribuan\b|jutaan\b)", re.IGNORECASE)
 _CUT_GROUP = re.compile(r"[0-9]{3}\b")
 _DEDUCTION = re.compile(rf"(.+)\s(potongan|admin)\s+({_AMOUNT})(?:\s+(.+))?", re.IGNORECASE)
-_DEDUCTION_WORD = re.compile(rf"\b(?:potongan|admin)\b.*?(?:{_MONEY})", re.IGNORECASE)
+_DEDUCTION_WORD = re.compile(rf"\b(?:potongan|admin)\b(?:.*?(?:{_MONEY}|[0-9]{{5,}})|\s*[:=]\s*[0-9])", re.IGNORECASE)
 _ONLY_DEDUCTION = re.compile(rf"(potongan|admin)\s+{_AMOUNT}(?:\s.*)?", re.IGNORECASE)
 _BIAYA = re.compile(r"\s+biaya$", re.IGNORECASE)
 _AMOUNT_NOTE = re.compile(rf"({_AMOUNT})(?:\s+(.+))?", re.IGNORECASE)

@@ -88,6 +88,13 @@ def test_json_found_among_other_text():
     assert parse('<think>{"nilai": 1}</think>Ini hasilnya {contoh}: ' + GOOD + " semoga membantu", NOW).amount == 25_000
 
 
+@pytest.mark.parametrize("text", [
+    '{"nilai":1.250.000,"keterangan":"Belanja","rincian":[{"keterangan":"sabun","nilai":5000}]}',
+    'Format: {"nilai":null}\nHasil: {"nilai":1.250.000,"keterangan":"x"}'])
+def test_grouped_amount_is_not_replaced_by_another_object(text):
+    assert parse(text, NOW).amount == 1_250_000
+
+
 def test_stray_quote_before_the_json():
     assert parse('Pipa 5" : {"nilai":25000,"keterangan":"Total: 1.000, lunas"}', NOW).description == "Total: 1.000, lunas"
     assert parse('Pipa 5" : {"nilai":1.250.000,"keterangan":"Total: 1.000, lunas"}', NOW).amount == 1_250_000

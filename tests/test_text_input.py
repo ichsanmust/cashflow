@@ -23,6 +23,7 @@ CUR = at(2026, 12, 25, 9, 0)
     ("keluar 50rb bayar admin kantor", ("out", 50_000, "bayar admin kantor", 0, None)),
     ("PENGELUARAN 1,5jt\n sewa   kos", ("out", 1_500_000, "sewa kos", 0, None)),
     ("pemasukan 100.000,- jual buku", ("in", 100_000, "jual buku", 0, None)),
+    ("keluar 50rb K-24 obat", ("out", 50_000, "K-24 obat", 0, None)),
     ("keluar 500 permen", ("out", 500, "permen", 0, None)),
     ("keluar 25.000 rupiah parkir", ("out", 25_000, "parkir", 0, None)),
     ("keluar 50rb 2 kopi", ("out", 50_000, "2 kopi", 0, None)),
@@ -43,7 +44,7 @@ def test_text(text, want):
     "keluar 2 kopi 30rb", "keluar 5 x 10rb es", "keluar 1 juta 500 ribu laptop", "keluar 25 000 kopi", "keluar 25 kopi",
     "keluar 25 ribuan kopi", "keluar 12 desember 50rb bensin", "keluar 500 permen 2rb", "keluar 25000 rupiah",
     "keluar 25rb rupiah", "masuk 5jt gaji potongan 200rb pajak admin 5rb", "masuk 5jt gaji potongan pajak 30rb",
-    "masuk 5jt gaji potongan: 30rb"])
+    "masuk 5jt gaji potongan: 30rb", "masuk 5jt gaji potongan pajak 30000", "keluar 50rb topup admin: 2500"])
 def test_text_unknown(text):
     assert parse(text, NOW) is None
 

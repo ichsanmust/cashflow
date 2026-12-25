@@ -92,7 +92,7 @@ def _find_object(text: str) -> dict | None:
 def _json_object(text: str) -> dict:
     text = _THINK.sub("", text)
     text = text[max(text.find("{"), 0):]   # tanda kutip di kalimat pembuka tidak ikut mengacaukan _GROUPED
-    found = _find_object(text) or _find_object(_GROUPED.sub(lambda m: f'{m[1]}"{m[2]}"' if m[2] else m[0], text))
+    found = _find_object(_GROUPED.sub(lambda m: f'{m[1]}"{m[2]}"' if m[2] else m[0], text)) or _find_object(text)
     if found is None:
         raise ValueError("jawaban AI tidak memuat JSON yang diharapkan")
     return found
