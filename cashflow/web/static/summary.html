@@ -10,18 +10,18 @@
 <body>
 <header id="nav"></header>
 <main class="page ledger stack">
-  <section class="now" id="now" aria-label="Bulan berjalan" hidden></section>
+  <section class="now" id="now" aria-label="Bulan berjalan"><div class="table-loading"><span class="spinner" aria-hidden="true"></span><span>Memuat&hellip;</span></div></section>
   <section class="section">
     <div class="section-head">
       <h3>Resume</h3>
       <select id="year" aria-label="Tahun"></select>
     </div>
-    <div class="sec-body" id="totals"><div class="empty">Memuat&hellip;</div></div>
+    <div class="sec-body" id="totals"><div class="table-loading"><span class="spinner" aria-hidden="true"></span><span>Memuat&hellip;</span></div></div>
   </section>
-  <section class="section" id="chart-sec" hidden>
+  <section class="section" id="chart-sec">
     <div class="section-head"><h3>Masuk vs Keluar</h3><span class="aside">ketuk bulan untuk nilainya</span></div>
     <div class="chart-wrap">
-      <div id="chart"></div>
+      <div id="chart"><div class="table-loading"><span class="spinner" aria-hidden="true"></span><span>Memuat chart&hellip;</span></div></div>
       <div class="chart-tip" id="tip" hidden></div>
     </div>
     <div class="legend">
@@ -29,9 +29,9 @@
       <span><span class="leg-sw out"></span> Keluar</span>
     </div>
   </section>
-  <section class="section" id="months-sec" hidden>
+  <section class="section" id="months-sec">
     <div class="section-head"><h3>Per bulan</h3></div>
-    <div id="months"></div>
+    <div id="months"><div class="table-loading"><span class="spinner" aria-hidden="true"></span><span>Memuat&hellip;</span></div></div>
   </section>
   <section class="section" id="ai-sec" hidden>
     <div class="section-head"><h3>Token AI</h3><span class="aside">untuk membaca gambar</span></div>

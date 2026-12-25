@@ -2,11 +2,14 @@
 import { amountText, formatRp, groupInput, MAX_AMOUNT, parseAmount, tooLarge, total } from "/static/money.js";
 import { catchFiles, dropzone } from "/static/dropzone.js";
 import { infoIcon } from "/static/info.js";
-import { api, ApiError, busy, el, errorText, initShell, kept, live, loadError, MONTHS, upload, wibNow } from "/static/shell.js";
+import { api, ApiError, busy, el, errorText, initShell, kept, live, loadError, loading, MONTHS, upload, wibNow } from "/static/shell.js";
 
 const $ = (id) => document.getElementById(id);
-const asked = new URLSearchParams(location.search).get("month");
+const query = new URLSearchParams(location.search);
+const asked = query.get("month");
+const TYPES = { in: "Pemasukan", out: "Pengeluaran" };
 const view = { month: /^20\d\d-(0[1-9]|1[0-2])$/.test(asked || "") ? asked : wibNow().slice(0, 7), token: 0,
+  type: TYPES[query.get("type")] ? query.get("type") : "",   // "": semua tipe
   data: null, zone: null };   // data null: daftar belum tampil; zone: area file di form Tambah yang terbuka
 
 const monthName = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
@@ -82,17 +85,43 @@ function row(item, fresh) {
                      onclick: () => confirmDelete(item) })));
 }
 
+/** Tombol Semua / Pemasukan / Pengeluaran, dengan jumlah transaksinya bila daftar sudah ada. */
+function paintFilter() {
+  for (const pill of $("filter").children) {
+    const type = pill.dataset.type;
+    const count = view.data?.items.filter((item) => !type || item.type === type).length;
+    pill.textContent = (TYPES[type] || "Semua") + (count === undefined ? "" : ` ${amountText(count)}`);
+    pill.classList.toggle("on", type === view.type);
+    pill.setAttribute("aria-pressed", String(type === view.type));
+  }
+}
+
+function remember() {
+  history.replaceState(null, "", `/transactions?month=${view.month}${view.type && `&type=${view.type}`}`);
+}
+
+function setType(type) {
+  view.type = type;
+  remember();
+  if (view.data) render(view.data);
+  else paintFilter();
+}
+
+/** Total di atas tetap total sebulan; filter tipe hanya menyaring daftarnya. */
 function render(data, known = null) {
   $("totals").replaceChildren(el("div", { class: "cyc-tiles tx-tiles" }, tile("Masuk", data.totals.in, ""),
     tile("Keluar", data.totals.out, ""), tile("Sisa", data.totals.net, sign(data.totals.net))));
-  if (!data.items.length) {
-    $("list").replaceChildren(el("div", { class: "empty", text: `Belum ada transaksi di ${monthName(data.month)}.` }));
+  paintFilter();
+  const items = data.items.filter((item) => !view.type || item.type === view.type);
+  if (!items.length) {
+    const what = view.type ? TYPES[view.type].toLowerCase() : "transaksi";
+    $("list").replaceChildren(el("div", { class: "empty", text: `Belum ada ${what} di ${monthName(data.month)}.` }));
     return;
   }
   $("list").replaceChildren(el("table", { class: "table-blocks tx-table" },
     el("thead", {}, el("tr", {}, ["Keterangan", "Waktu", "Total", ""].map((h, i) =>
       el("th", { class: i > 1 ? "r" : "", text: h })))),
-    el("tbody", {}, data.items.map((item) => row(item, known && !known.has(JSON.stringify(item)))))));
+    el("tbody", {}, items.map((item) => row(item, known && !known.has(JSON.stringify(item)))))));
 }
 
 /** Ada kabar dari server: ganti daftarnya di tempat, dan tandai baris yang baru atau berubah. */
@@ -118,7 +147,8 @@ async function load() {
   $("prev").disabled = month <= "2000-01";
   $("next").disabled = month >= "2099-12";
   $("totals").replaceChildren();
-  $("list").replaceChildren(el("div", { class: "empty", text: "Memuat…" }));
+  paintFilter();
+  $("list").replaceChildren(loading());
   try {
     const data = await api(`/api/transactions?month=${month}`);
     if (token !== view.token) return;
@@ -132,7 +162,7 @@ async function load() {
 function go(month) {
   notify("");
   view.month = month;
-  history.replaceState(null, "", `/transactions?month=${month}`);
+  remember();
   load();
 }
 
@@ -335,6 +365,7 @@ function openForm(item, saved = null) {
                   deduction: d, deduction_note: note.input.value, ...(sourceHash && { source_hash: sourceHash }) },
         });
         box.close();
+        if (saved.type !== view.type) view.type = "";   // jangan sampai yang baru disimpan tersaring
         go(saved.occurred_at.slice(0, 7));   // tampilkan bulan tempat transaksinya berada
       } catch (e) {
         if (e.status === 404) return gone(box);
@@ -344,6 +375,8 @@ function openForm(item, saved = null) {
         }
         err.textContent = "Koneksi terputus atau server tidak menjawab. Transaksi mungkin sudah tersimpan: " +
           "periksa daftar dulu sebelum mencoba lagi.";
+        view.type = "";
+        remember();
         if (at.input.value) go(at.input.value.slice(0, 7));   // bulan tempat transaksi itu akan muncul
         else load();
       } finally {
@@ -406,6 +439,7 @@ function confirmDelete(item) {
 }
 
 $("add").addEventListener("click", () => openForm(null));
+for (const pill of $("filter").children) pill.addEventListener("click", () => setType(pill.dataset.type));
 $("prev").addEventListener("click", () => go(shift(view.month, -1)));
 $("next").addEventListener("click", () => go(shift(view.month, 1)));
 
