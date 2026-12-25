@@ -29,8 +29,8 @@ git log --oneline -- cashflow/auth.py
 
 ### Perbaikan bug
 
-- Update dan rollback di VPS berhenti bila backup gagal, dan dua backup dalam menit yang sama tidak lagi bentrok. Kedua panduan VPS sudah dicoba di Ubuntu 24.04. Detail: [catatan](superpowers/fixes/2026-12-25-update-lanjut-saat-backup-gagal.md). Deploy: belum
-- Restore backup lama tidak lagi membuat aplikasi gagal start: perintah baru `scripts/db.py restore`, yang menyimpan isi sekarang dulu. Detail: [catatan](superpowers/fixes/2026-12-25-restore-backup-lama.md). Deploy: belum
+- `2e0a912` Update dan rollback di VPS berhenti bila backup gagal, dan dua backup dalam menit yang sama tidak lagi bentrok. Kedua panduan VPS sudah dicoba di Ubuntu 24.04. Detail: [catatan](superpowers/fixes/2026-12-25-update-lanjut-saat-backup-gagal.md). Deploy: lokal sejak 2026-12-25; VPS belum
+- `45e4278` Restore backup lama tidak lagi membuat aplikasi gagal start: perintah baru `scripts/db.py restore`, yang menyimpan isi sekarang dulu. Detail: [catatan](superpowers/fixes/2026-12-25-restore-backup-lama.md). Deploy: lokal sejak 2026-12-25; VPS belum
 - `3b26c97` Database yang menggantung tidak lagi menahan web dan bot; permintaan yang butuh database dijawab dengan pesan jelas. Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: belum
 - `3b26c97` Bot tidak lagi mengira "admin 100 orang" sebagai admin Rp 100, dan menerima "keluar 25000 500 gram gula". Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: belum
 - `3b26c97` Isian form transaksi kembali setelah login ulang bila sesi habis saat form terbuka. Detail: [catatan](superpowers/fixes/2026-12-25-kekurangan-kecil.md). Deploy: belum

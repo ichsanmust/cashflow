@@ -1,6 +1,6 @@
 # Update dan rollback di VPS tetap lanjut walaupun backup gagal
 
-Status: Ditemukan (perbaikan di branch `docs/uji-restore-vps`, menunggu persetujuan merge)
+Status: Aktif di lokal sejak 2026-12-25 (commit `2e0a912`); VPS belum
 
 - **Gejala:** saat panduan VPS dicoba di Ubuntu 24.04, backup kedua dalam menit yang sama gagal dengan `FileExistsError`, tetapi blok perintahnya tetap berjalan sampai menurunkan migrasi. Hanya terjadi di uji; aplikasi belum dipasang di VPS.
 - **Akar masalah:** nama file backup hanya sampai menit, dan blok update serta rollback tidak berhenti saat satu perintah gagal, padahal panduan meminta setiap blok dijalankan sekaligus.

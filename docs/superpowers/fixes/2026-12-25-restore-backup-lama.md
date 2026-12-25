@@ -1,6 +1,6 @@
 # Restore backup lama membuat aplikasi gagal start
 
-Status: Ditemukan (perbaikan di branch `docs/uji-restore-vps`, menunggu persetujuan merge)
+Status: Aktif di lokal sejak 2026-12-25 (commit `45e4278`); VPS belum
 
 - **Gejala:** backup dari versi lama diimpor dengan perintah di panduan (`gunzip -c ... | mysql`) ke database yang sudah lebih baru, lalu migrasi berhenti dengan `Table 'ai_usage' already exists`. Terjadi pada 4 dari 5 backup lama saat diuji. Belum pernah terjadi di pemakaian nyata.
 - **Akar masalah:** dump hanya menghapus tabel yang ada di dalamnya. Tabel yang lebih baru tertinggal, sedangkan nomor migrasinya kembali ke versi lama, jadi migrasi mencoba membuat tabel itu lagi.

@@ -54,6 +54,6 @@ Bug fix:
 
 | Tanggal | Bug | Catatan | Status | Commit |
 |---|---|---|---|---|
-| 2026-12-25 | Update dan rollback di VPS tetap lanjut walaupun backup gagal | [fixes/2026-12-25-update-lanjut-saat-backup-gagal.md](fixes/2026-12-25-update-lanjut-saat-backup-gagal.md) | Ditemukan (perbaikan di branch, menunggu merge) | branch `docs/uji-restore-vps` |
-| 2026-12-25 | Restore backup lama membuat aplikasi gagal start | [fixes/2026-12-25-restore-backup-lama.md](fixes/2026-12-25-restore-backup-lama.md) | Ditemukan (perbaikan di branch, menunggu merge) | branch `docs/uji-restore-vps` |
+| 2026-12-25 | Update dan rollback di VPS tetap lanjut walaupun backup gagal | [fixes/2026-12-25-update-lanjut-saat-backup-gagal.md](fixes/2026-12-25-update-lanjut-saat-backup-gagal.md) | Aktif di lokal sejak 2026-12-25; VPS belum | `2e0a912` |
+| 2026-12-25 | Restore backup lama membuat aplikasi gagal start | [fixes/2026-12-25-restore-backup-lama.md](fixes/2026-12-25-restore-backup-lama.md) | Aktif di lokal sejak 2026-12-25; VPS belum | `45e4278` |
 | 2026-12-25 | Lima kekurangan kecil versi pertama: database menggantung, ketikan bot, isian form, kartu lama, memori impor | [fixes/2026-12-25-kekurangan-kecil.md](fixes/2026-12-25-kekurangan-kecil.md) | Diperbaiki (2026-12-25); aktif di lokal setelah aplikasi dinyalakan ulang, VPS belum | `3b26c97` |
