@@ -119,6 +119,8 @@ Gambar tidak disimpan di VPS **[U]**; aslinya tetap ada di chat Telegram. Isi st
 
 Semua halaman butuh login dan nyaman dibuka di iPhone.
 
+Tampilannya disamakan dengan BTC AI Bot dan BTC Crypto Trade and Investment **[P]**: warna, font, header, kartu, tombol, tabel, form, dan warna chart memakai gaya yang sama. Komponen baru dibuat hanya bila kedua app itu tidak punya padanannya.
+
 ### Resume (halaman utama)
 ```
 2026 ▾        Masuk 120 jt   Keluar 85 jt   Sisa 35 jt
