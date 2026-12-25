@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, StrictInt, StrictStr, ValidationError
 
 from cashflow import importer, ledger
@@ -20,6 +20,7 @@ _YEAR = re.compile(r"20[0-9]{2}")
 _MONTH = re.compile(r"(20[0-9]{2})-(0[1-9]|1[0-2])")
 _WHEN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}")
 _HASH = re.compile(r"[0-9a-f]{64}")
+_QUERY_MAX, _WORDS_MAX = 100, 10
 _WHEN_FORMAT = "%Y-%m-%dT%H:%M"
 
 _PROBLEMS = {
@@ -73,6 +74,11 @@ def _item(t) -> dict:
             "deduction_note": t.deduction_note, "total": total(t.tx_type, t.amount, t.deduction)}
 
 
+def _items(s, rows) -> list[dict]:
+    reads = usage.by_file(s, {t.source_hash for t in rows if t.source_hash})   # ai null: diisi tangan
+    return [{**_item(t), "ai": reads.get(t.source_hash)} for t in rows]
+
+
 def _id(tx_id: str) -> int:
     # id yang mustahil (bukan angka, atau melebihi BIGINT) sama saja dengan tidak ada
     if not re.fullmatch(r"[0-9]{1,18}", tx_id):
@@ -112,9 +118,20 @@ def get_transactions(request: Request, month: str | None = None):
         raise HTTPException(422, "Bulan harus berbentuk YYYY-MM, contoh 2026-12")
     with request.app.state.session_factory() as s:
         rows = ledger.list_month(s, int(m[1]), int(m[2]))
-        reads = usage.by_file(s, {t.source_hash for t in rows if t.source_hash})   # ai null: diisi tangan
-        return {"month": month, "totals": ledger.totals(rows), "items": [
-            {**_item(t), "ai": reads.get(t.source_hash)} for t in rows]}
+        return {"month": month, "totals": ledger.totals(rows), "items": _items(s, rows)}
+
+
+@router.post("/search", dependencies=mutating)
+def post_search(request: Request, q: StrictStr = Body(embed=True)):
+    """POST walau hanya membaca: kata kuncinya tidak ikut tercatat di log server."""
+    words = q.split()
+    if not words or len(q) > _QUERY_MAX or len(words) > _WORDS_MAX:
+        raise HTTPException(422, f"Kata kunci harus diisi, maksimal {_WORDS_MAX} kata dan {_QUERY_MAX} huruf")
+    if any("\ud800" <= c <= "\udfff" for c in q):   # potongan emoji, tidak bisa dikirim ke database
+        raise HTTPException(422, "Kata kunci berisi karakter yang tidak dikenali")
+    with request.app.state.session_factory() as s:
+        rows = ledger.search(s, q)
+        return {"totals": ledger.totals(rows), "items": _items(s, rows)}
 
 
 @router.post("/transactions", status_code=201, dependencies=mutating)

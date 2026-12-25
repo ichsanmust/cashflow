@@ -2,14 +2,15 @@
 Dipakai bersama oleh web, bot, dan impor. Tidak ada fungsi di sini yang commit; pemanggil yang commit."""
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from sqlalchemy import insert, select
+from sqlalchemy import and_, insert, or_, select
 from sqlalchemy.orm import Session
 
 from cashflow.models import Transaction
-from cashflow.money import MAX_AMOUNT, format_rp, total
+from cashflow.money import MAX_AMOUNT, format_rp, parse_amount, total
 from cashflow.timeutil import month_range, wib_datetime, year_range
 
 TEXT_MAX = 255
@@ -132,6 +133,31 @@ def list_month(s: Session, year: int, month: int) -> list[Transaction]:
 def list_year(s: Session, year: int) -> list[Transaction]:
     """Transaksi satu tahun WIB, terlama dulu."""
     return _between(s, *year_range(year))[::-1]
+
+
+_MONEY = re.compile(r"(?<!\S)(?:[-+−–]\s*)?(?:(?:rp\.?|idr)\s*)?([0-9][0-9.,]*)(?:\s*(rb|ribu|k|jt|juta))?(?!\S)", re.IGNORECASE)
+
+
+def _has(word: str):
+    """Kata di keterangan atau keterangan potongan, atau nominal yang sama persis (25000, 25.000, 25rb)."""
+    found = [Transaction.description.icontains(word, autoescape=True), Transaction.deduction_note.icontains(word, autoescape=True)]
+    try:
+        n = parse_amount(word)
+    except ValueError:
+        pass
+    else:
+        net = Transaction.amount - Transaction.deduction, Transaction.amount + Transaction.deduction
+        found += [Transaction.amount == n, (Transaction.deduction == n) & (Transaction.deduction > 0),
+                  (Transaction.tx_type == "in") & (net[0] == n), (Transaction.tx_type == "out") & (net[1] == n)]
+    return or_(*found)
+
+
+def search(s: Session, text: str) -> list[Transaction]:
+    """Transaksi di semua bulan yang memuat semua kata di `text`, terbaru dulu. Nominal boleh ditulis terpisah
+    seperti di halaman (Rp 25.000, 25 rb): dicari sebagai kata apa adanya dan sebagai satu nominal."""
+    ways = {tuple(text.split()), tuple(_MONEY.sub(r"\1\2", text).split())}
+    return list(s.scalars(select(Transaction).where(or_(*(and_(*map(_has, words)) for words in ways)))
+                          .order_by(Transaction.occurred_ts.desc(), Transaction.id.desc())))
 
 
 def totals(rows: Iterable[Transaction]) -> dict:

@@ -11,6 +11,7 @@ const asked = query.get("month");
 const TYPES = { in: "Pemasukan", out: "Pengeluaran" };
 const view = { month: /^20\d\d-(0[1-9]|1[0-2])$/.test(asked || "") ? asked : wibNow().slice(0, 7), token: 0,
   type: TYPES[query.get("type")] ? query.get("type") : "",   // "": semua tipe
+  q: "", page: 1,   // q: kata yang dicari di semua bulan; kosong: daftar satu bulan
   data: null, zone: null };   // data null: daftar belum tampil; zone: area file di form Tambah yang terbuka
 
 const monthName = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
@@ -20,9 +21,11 @@ function shift(ym, step) {
   return d.toISOString().slice(0, 7);
 }
 
-/** "2026-12-25T13:20" -> "25 Des, 13:20" (tahun sudah ada di judul bulan). */
-const when = (at) => `${Number(at.slice(8, 10))} ${MONTHS[Number(at.slice(5, 7)) - 1].slice(0, 3)}, ${at.slice(11)}`;
+/** "2026-12-25T13:20" -> "25 Des, 13:20"; tahunnya hanya perlu di hasil pencarian. */
+const when = (at) => `${Number(at.slice(8, 10))} ${MONTHS[Number(at.slice(5, 7)) - 1].slice(0, 3)}` +
+  `${view.q && ` ${at.slice(0, 4)}`}, ${at.slice(11)}`;
 
+const PAGE_SIZE = 25;
 const SAVE_TIMEOUT_MS = 20000;
 const MAX_FILE = 10 * 1024 * 1024;   // sama dengan batas server
 const GONE = "Transaksi itu sudah tidak ada. Daftar dimuat ulang.";
@@ -101,26 +104,57 @@ function remember() {
 
 function setType(type) {
   view.type = type;
+  view.page = 1;
   remember();
   if (view.data) render(view.data);
   else paintFilter();
 }
 
-/** Total di atas tetap total sebulan; filter tipe hanya menyaring daftarnya. */
+const fetchList = () => (view.q ? api("/api/search", { body: { q: view.q } }) : api(`/api/transactions?month=${view.month}`));
+
+function paintFound(data) {
+  $("found").hidden = !view.q;
+  $("month-nav").hidden = !!view.q;
+  if (!view.q) return;
+  $("found").textContent = data ? `${amountText(data.items.length)} transaksi cocok di semua bulan.` : "Mencari di semua bulan…";
+}
+
+/** Potongan `items` untuk halaman sekarang, sekaligus menggambar tombol halamannya. */
+function pageOf(items) {
+  const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  view.page = Math.min(view.page, pages);   // yang terakhir di halaman ini bisa baru dihapus
+  const from = (view.page - 1) * PAGE_SIZE;
+  const shown = items.slice(from, from + PAGE_SIZE);
+  $("pager").hidden = pages === 1;
+  $("page-text").textContent = `${amountText(from + 1)}–${amountText(from + shown.length)} dari ${amountText(items.length)}`;
+  $("page-prev").disabled = view.page === 1;
+  $("page-next").disabled = view.page === pages;
+  return shown;
+}
+
+function turn(step) {
+  view.page += step;
+  render(view.data);
+  $("filter").scrollIntoView({ block: "nearest" });
+}
+
+/** Total di atas dari semua transaksi bulan itu (atau semua yang cocok); filter tipe hanya menyaring daftarnya. */
 function render(data, known = null) {
   $("totals").replaceChildren(el("div", { class: "cyc-tiles tx-tiles" }, tile("Masuk", data.totals.in, ""),
     tile("Keluar", data.totals.out, ""), tile("Sisa", data.totals.net, signClass(data.totals.net))));
   paintFilter();
+  paintFound(data);
   const items = data.items.filter((item) => !view.type || item.type === view.type);
+  const shown = pageOf(items);
   if (!items.length) {
     const what = view.type ? TYPES[view.type].toLowerCase() : "transaksi";
-    $("list").replaceChildren(el("div", { class: "empty", text: `Belum ada ${what} di ${monthName(data.month)}.` }));
+    $("list").replaceChildren(el("div", { class: "empty", text: view.q ? `Tidak ada ${what} yang cocok.` : `Belum ada ${what} di ${monthName(data.month)}.` }));
     return;
   }
   $("list").replaceChildren(el("table", { class: "table-blocks tx-table" },
     el("thead", {}, el("tr", {}, ["Keterangan", "Waktu", "Total", ""].map((h, i) =>
       el("th", { class: i > 1 ? "r" : "", text: h })))),
-    el("tbody", {}, items.map((item) => row(item, known && !known.has(JSON.stringify(item)))))));
+    el("tbody", {}, shown.map((item) => row(item, known && !known.has(JSON.stringify(item)))))));
 }
 
 /** Ada kabar dari server: ganti daftarnya di tempat, dan tandai baris yang baru atau berubah. */
@@ -128,7 +162,7 @@ async function refresh(tries = 0) {
   if (!view.data) return load();
   const token = ++view.token;
   try {
-    const data = await api(`/api/transactions?month=${view.month}`);
+    const data = await fetchList();
     if (token !== view.token || JSON.stringify(data) === JSON.stringify(view.data)) return;
     const known = new Set(view.data.items.map((item) => JSON.stringify(item)));
     view.data = data;
@@ -138,7 +172,8 @@ async function refresh(tries = 0) {
   }
 }
 
-async function load() {
+/** `savedId`: transaksi yang baru disimpan; halaman tempatnya berada yang dibuka. */
+async function load(savedId = null) {
   const token = ++view.token;
   view.data = null;
   const month = view.month;
@@ -147,22 +182,31 @@ async function load() {
   $("next").disabled = month >= "2099-12";
   $("totals").replaceChildren();
   paintFilter();
+  paintFound(null);
+  $("pager").hidden = true;
   $("list").replaceChildren(loading());
   try {
-    const data = await api(`/api/transactions?month=${month}`);
+    const data = await fetchList();
     if (token !== view.token) return;
     view.data = data;
+    const at = data.items.filter((item) => !view.type || item.type === view.type).findIndex((item) => item.id === savedId);
+    if (at >= 0) view.page = Math.floor(at / PAGE_SIZE) + 1;
     render(data);
   } catch (e) {
-    if (token === view.token) loadError($("list"), e, load);
+    if (token !== view.token) return;
+    $("found").hidden = true;
+    loadError($("list"), e, () => load(savedId));
   }
 }
 
-function go(month) {
+/** Buka satu bulan; pencarian yang sedang tampil ditutup. */
+function go(month, savedId = null) {
   notify("");
   view.month = month;
+  view.q = $("search").value = "";
+  view.page = 1;
   remember();
-  load();
+  load(savedId);
 }
 
 // ---- dialog -------------------------------------------------------------------------------
@@ -365,7 +409,11 @@ function openForm(item, saved = null) {
         });
         box.close();
         if (saved.type !== view.type) view.type = "";   // jangan sampai yang baru disimpan tersaring
-        go(saved.occurred_at.slice(0, 7));   // tampilkan bulan tempat transaksinya berada
+        if (item && view.q) {   // hasil pencariannya tetap terbuka
+          remember();
+          return load(saved.id);
+        }
+        go(saved.occurred_at.slice(0, 7), saved.id);   // tampilkan bulan tempat transaksinya berada
       } catch (e) {
         if (e.status === 404) return gone(box);
         if (!unsure(e)) {
@@ -439,6 +487,27 @@ function confirmDelete(item) {
 
 $("add").addEventListener("click", () => openForm(null));
 for (const pill of $("filter").children) pill.addEventListener("click", () => setType(pill.dataset.type));
+let typing = 0;
+function find() {
+  clearTimeout(typing);
+  const q = $("search").value.trim();
+  if (q === view.q) return;
+  notify("");
+  view.q = q;
+  view.page = 1;
+  load();
+}
+$("search").addEventListener("input", () => {
+  clearTimeout(typing);
+  typing = setTimeout(find, $("search").value.trim() ? 350 : 0);   // tunggu selesai mengetik
+});
+$("search").addEventListener("keydown", (ev) => {
+  if (ev.key !== "Enter" || ev.isComposing) return;
+  find();
+  $("search").blur();   // menutup keyboard HP supaya hasilnya terlihat
+});
+$("page-prev").addEventListener("click", () => turn(-1));
+$("page-next").addEventListener("click", () => turn(1));
 $("prev").addEventListener("click", () => go(shift(view.month, -1)));
 $("next").addEventListener("click", () => go(shift(view.month, 1)));
 

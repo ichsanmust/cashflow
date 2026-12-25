@@ -78,3 +78,16 @@ def test_shown_amounts_can_be_hidden(name):
     lines = [line for line in (STATIC / name).read_text().splitlines() if re.search(r"\b(formatRp|shortRp)\(", line)]
     allowed = ("printed", "formatRp(count)", "MAX_AMOUNT")
     assert [line for line in lines if not any(a in line for a in allowed)] == []
+
+
+def test_transactions_have_a_search_box_and_pages(client):
+    text = client.get("/transactions").text
+    for name in ("search", "found", "pager", "page-prev", "page-next"):
+        assert f'id="{name}"' in text
+    assert 'maxlength="100"' in text   # sama dengan batas server
+
+
+def test_charts_start_folded(client):
+    text = client.get("/").text
+    for name in ("chart-sec", "years-sec"):
+        assert f'<details class="section" id="{name}">' in text   # tanpa "open"
