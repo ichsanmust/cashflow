@@ -273,6 +273,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover, input[type="datetim
   background: #101216;
 }
 .field input::placeholder { color: var(--muted); }
+.field input:disabled { opacity: .45; cursor: default; }
 input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 input[type="number"] { -moz-appearance: textfield; }

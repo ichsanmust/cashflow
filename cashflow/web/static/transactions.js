@@ -202,7 +202,8 @@ function openForm(item) {
         }
         err.textContent = "Koneksi terputus atau server tidak menjawab. Transaksi mungkin sudah tersimpan: " +
           "periksa daftar dulu sebelum mencoba lagi.";
-        load();
+        if (at.input.value) go(at.input.value.slice(0, 7));   // bulan tempat transaksi itu akan muncul
+        else load();
       } finally {
         cancel.disabled = false;
       }
