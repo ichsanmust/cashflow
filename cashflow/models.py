@@ -34,3 +34,20 @@ class UserSession(Base):
     user_id: Mapped[int] = mapped_column(Integer, index=True)
     created_ts: Mapped[int] = mapped_column(BigInteger)
     expires_ts: Mapped[int] = mapped_column(BigInteger)
+
+
+class Transaction(Base):
+    """Satu pemasukan atau pengeluaran. Total tidak disimpan: selalu dari cashflow.money.total."""
+    __tablename__ = "transactions"
+    __table_args__ = (UniqueConstraint("draft_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tx_type: Mapped[str] = mapped_column(String(3))  # in | out
+    occurred_ts: Mapped[int] = mapped_column(BigInteger, index=True)
+    description: Mapped[str] = mapped_column(String(255))
+    amount: Mapped[int] = mapped_column(BigInteger)
+    deduction: Mapped[int] = mapped_column(BigInteger, default=0)  # potongan (in) atau admin (out)
+    deduction_note: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    draft_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # unik: satu draf, satu transaksi
+    source_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)  # sha256 gambar
+    created_ts: Mapped[int] = mapped_column(BigInteger)
+    updated_ts: Mapped[int] = mapped_column(BigInteger)

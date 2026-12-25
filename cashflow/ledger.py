@@ -1,0 +1,137 @@
+"""Transaksi: periksa, simpan, ubah, hapus, daftar bulanan, dan resume tahunan.
+Dipakai bersama oleh web, bot, dan impor. Tidak ada fungsi di sini yang commit; pemanggil yang commit."""
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from cashflow.models import Transaction
+from cashflow.money import MAX_AMOUNT, format_rp, total
+from cashflow.timeutil import month_range, wib_datetime, year_range
+
+TEXT_MAX = 255
+MIN_YEAR, MAX_YEAR = 2000, 2099
+_MIN_TS, _MAX_TS = year_range(MIN_YEAR)[0], year_range(MAX_YEAR)[1]
+
+
+class NotFound(LookupError):
+    """Transaksi dengan id itu tidak ada."""
+
+
+@dataclass
+class TxInput:
+    tx_type: str                       # in | out
+    occurred_ts: int
+    description: str
+    amount: int
+    deduction: int = 0
+    deduction_note: str | None = None
+
+
+def _amount_problem(label: str, value, minimum: int, too_low: str) -> str | None:
+    if type(value) is not int:         # bool dan float juga ditolak
+        return f"{label} harus bilangan bulat"
+    if value < minimum:
+        return too_low
+    if value > MAX_AMOUNT:
+        return f"{label} maksimal {format_rp(MAX_AMOUNT)}"
+    return None
+
+
+def validate(tx: TxInput) -> list[str]:
+    """Daftar masalah untuk ditampilkan ke pemilik; kosong berarti sah."""
+    out = []
+    if tx.tx_type not in ("in", "out"):
+        out.append("Tipe harus pemasukan atau pengeluaran")
+    if type(tx.occurred_ts) is not int or not _MIN_TS <= tx.occurred_ts < _MAX_TS:
+        out.append(f"Waktu harus antara tahun {MIN_YEAR} dan {MAX_YEAR}")
+    if not tx.description.strip():
+        out.append("Keterangan wajib diisi")
+    elif len(tx.description.strip()) > TEXT_MAX:
+        out.append(f"Keterangan maksimal {TEXT_MAX} karakter")
+    amount = _amount_problem("Nilai", tx.amount, 1, "Nilai harus lebih dari 0")
+    deduction = _amount_problem("Potongan", tx.deduction, 0, "Potongan tidak boleh negatif")
+    out += [p for p in (amount, deduction) if p]
+    if not amount and not deduction and tx.tx_type == "in" and tx.deduction > tx.amount:
+        out.append("Potongan tidak boleh melebihi nilai")
+    if len((tx.deduction_note or "").strip()) > TEXT_MAX:
+        out.append(f"Keterangan potongan maksimal {TEXT_MAX} karakter")
+    return out
+
+
+def _apply(t: Transaction, tx: TxInput, now: int) -> None:
+    problems = validate(tx)
+    if problems:
+        raise ValueError("; ".join(problems))
+    t.tx_type = tx.tx_type
+    t.occurred_ts = tx.occurred_ts
+    t.description = tx.description.strip()
+    t.amount = tx.amount
+    t.deduction = tx.deduction
+    t.deduction_note = ((tx.deduction_note or "").strip() or None) if tx.deduction else None
+    t.updated_ts = now
+
+
+def get(s: Session, tx_id: int) -> Transaction:
+    t = s.get(Transaction, tx_id)
+    if t is None:
+        raise NotFound("Transaksi tidak ditemukan")
+    return t
+
+
+def create(s: Session, tx: TxInput, now: int, draft_id: int | None = None,
+           source_hash: str | None = None) -> Transaction:
+    t = Transaction(created_ts=now, draft_id=draft_id, source_hash=source_hash)
+    _apply(t, tx, now)
+    s.add(t)
+    s.flush()
+    return t
+
+
+def update(s: Session, tx_id: int, tx: TxInput, now: int) -> Transaction:
+    t = get(s, tx_id)
+    _apply(t, tx, now)
+    s.flush()
+    return t
+
+
+def delete(s: Session, tx_id: int) -> None:
+    s.delete(get(s, tx_id))
+    s.flush()
+
+
+def _between(s: Session, start: int, end: int) -> list[Transaction]:
+    return list(s.scalars(select(Transaction)
+                          .where(Transaction.occurred_ts >= start, Transaction.occurred_ts < end)
+                          .order_by(Transaction.occurred_ts.desc(), Transaction.id.desc())))
+
+
+def list_month(s: Session, year: int, month: int) -> list[Transaction]:
+    """Transaksi satu bulan WIB, terbaru dulu."""
+    return _between(s, *month_range(year, month))
+
+
+def totals(rows: Iterable[Transaction]) -> dict:
+    """Masuk, keluar, dan sisa dari sekumpulan transaksi."""
+    out = {"in": 0, "out": 0}
+    for t in rows:
+        out[t.tx_type] += total(t.tx_type, t.amount, t.deduction)
+    return {**out, "net": out["in"] - out["out"]}
+
+
+def year_summary(s: Session, year: int, now: int) -> dict:
+    """Total setahun, 12 bulan, dan daftar tahun yang punya data (ditambah tahun berjalan), terbaru dulu."""
+    rows = _between(s, *year_range(year))
+    by_month: dict[int, list[Transaction]] = {m: [] for m in range(1, 13)}
+    for t in rows:
+        by_month[wib_datetime(t.occurred_ts).month].append(t)
+    years = {wib_datetime(ts).year for ts in s.scalars(select(Transaction.occurred_ts).distinct())}
+    return {
+        "year": year,
+        "years": sorted(years | {wib_datetime(now).year}, reverse=True),
+        "totals": totals(rows),
+        "months": [{"month": m, **totals(by_month[m]), "count": len(by_month[m])} for m in by_month],
+    }
