@@ -375,7 +375,7 @@ sudo -u cashflow .venv/bin/python -m alembic current   # catat: <revisi_baru>
 sudo -u cashflow .venv/bin/python -m alembic downgrade <revisi_lama>
 ```
 
-Perubahan data dari `database/update/` tidak ikut dibatalkan; bila perlu, pulihkan dari backup sebelum update.
+Perubahan data dari `database/update/` tidak ikut dibatalkan; bila perlu, pulihkan dari backup sebelum update dengan `sudo -u cashflow .venv/bin/python scripts/db.py restore data/backups/<file>_full.sql.gz --yes` (service `cashflow` dihentikan dulu, atas persetujuan pemilik).
 
 3. Pindah ke versi lama:
 

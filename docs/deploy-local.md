@@ -240,17 +240,23 @@ mkdir -p ~/cashflow-kunci && chmod 700 ~/cashflow-kunci && install -m 600 data/s
 
 Tanpa file kunci itu, token bot dan API key AI harus diisi ulang di Setting; transaksi tetap utuh.
 
-Restore **menimpa tabel yang ada**, jadi pastikan dulu nama database app ini (bisa berbeda dari `cashflow` bila nama itu sudah dipakai app lain di Mac):
+### Mengembalikan backup
+
+Restore **mengganti seluruh isi database** app ini dengan isi file. Matikan aplikasi dulu, lalu lihat rencananya (belum mengubah apa pun):
 
 ```bash
-grep '^DATABASE_URL=' .env | sed -E 's#.*/([^/?]+).*#\1#'
+.venv/bin/python scripts/db.py restore data/backups/<file>_full.sql.gz
 ```
 
-Lalu ganti `<nama_database>` dengan hasilnya:
+Bila nama database dan filenya benar, jalankan dengan `--yes`:
 
+```bash
+.venv/bin/python scripts/db.py restore data/backups/<file>_full.sql.gz --yes
 ```
-gunzip -c file_full.sql.gz | mysql -u root -p <nama_database>
-```
+
+Database diambil dari `.env`. Isi sekarang disimpan dulu di `data/backups/<waktu>_sebelum_restore_full.sql.gz`, dan backup dari versi lama langsung dimigrasikan. Perintah ini berhenti tanpa mengubah apa pun bila aplikasi masih jalan, file bukan backup Cashflow, atau database berisi tabel app lain. Setelahnya login ulang, karena sesi login tidak ikut di backup.
+
+Jangan mengimpor file langsung dengan `mysql` ke database yang sudah dipakai: tabel yang lebih baru dari backup tertinggal, dan aplikasi gagal start.
 
 ---
 
