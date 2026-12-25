@@ -202,3 +202,12 @@ def test_rerun_keeps_deploy_key_and_rollback_is_documented(doc):
 
 def test_existing_vps_backup_is_tested_once():
     assert any("uji.sql.gz" in b for b in bash_blocks(read("docs/deploy-vps-existing.md")))
+
+
+@pytest.mark.parametrize("doc", ["deploy-vps.md", "deploy-vps-existing.md"])
+def test_update_and_rollback_stop_at_the_first_failure(doc):
+    """Backup yang gagal tidak boleh diikuti git pull atau downgrade migrasi."""
+    text = (ROOT / "docs" / doc).read_text()
+    blocks = [b for b in re.findall(r"```bash\n(.*?)```", text, re.S)
+              if re.search(r"git pull --ff-only|alembic downgrade <|switch --detach", b)]
+    assert len(blocks) == 3 and all(b.startswith("(\nset -e") and b.endswith(")\n") for b in blocks)
