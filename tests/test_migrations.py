@@ -5,7 +5,7 @@ from sqlalchemy import BigInteger, Float, create_engine, inspect
 import cashflow.models  # noqa: F401
 from cashflow.db import Base, run_migrations
 
-TABLES = {"settings", "bot_state", "users", "user_sessions", "transactions"}
+TABLES = {"settings", "bot_state", "users", "user_sessions", "transactions", "drafts"}
 ROOT = Path(__file__).resolve().parent.parent
 
 

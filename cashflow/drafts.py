@@ -1,0 +1,190 @@
+"""Draf transaksi dari bot: dibaca AI atau diketik, dicek pemilik di kartu, lalu disimpan sekali.
+Setiap fungsi yang mengubah draf langsung commit, supaya kartu tetap benar walau app mati di tengah jalan."""
+from __future__ import annotations
+
+from sqlalchemy import delete, or_, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from cashflow import ledger
+from cashflow.ai.receipt import Receipt
+from cashflow.bot.text_input import clean, parse_deduction, parse_when
+from cashflow.ledger import TEXT_MAX, TxInput
+from cashflow.models import Draft, Transaction
+from cashflow.money import format_rp, parse_amount, total
+from cashflow.timeutil import wib_datetime, wib_ts
+
+KEEP_SECONDS = 7 * 86400
+FIELDS = ("time", "description", "amount", "deduction")
+
+
+def _add(s: Session, d: Draft) -> Draft | None:
+    """None bila pesan yang sama sudah punya draf (Telegram bisa mengirim update dua kali)."""
+    s.add(d)
+    try:
+        s.commit()
+    except IntegrityError:
+        s.rollback()
+        return None
+    return d
+
+
+def new_reading(s: Session, chat_id: int, message_id: int, file_id: str, caption: str | None, now: int) -> Draft | None:
+    return _add(s, Draft(status="reading", chat_id=chat_id, source_message_id=message_id, file_id=file_id,
+                         caption=clean(caption or "")[:TEXT_MAX].strip() or None, created_ts=now))
+
+
+def new_open(s: Session, chat_id: int, message_id: int, tx: TxInput, now: int) -> Draft | None:
+    return _add(s, Draft(status="open", chat_id=chat_id, source_message_id=message_id, tx_type=tx.tx_type,
+                         occurred_ts=tx.occurred_ts, description=tx.description, amount=tx.amount,
+                         deduction=tx.deduction, deduction_note=tx.deduction_note, created_ts=now))
+
+
+def next_reading(s: Session) -> Draft | None:
+    """Draf gambar tertua yang belum dibaca."""
+    return s.scalar(select(Draft).where(Draft.status == "reading").order_by(Draft.id).limit(1))
+
+
+def _move(s: Session, draft_id: int, before: tuple[str, ...], after: str) -> bool:
+    """Pindah status hanya bila masih di `before`; False berarti sudah didahului. Tanpa commit."""
+    moved = s.execute(update(Draft).where(Draft.id == draft_id, Draft.status.in_(before))
+                      .values(status=after, editing=None).execution_options(synchronize_session=False))
+    return moved.rowcount == 1
+
+
+def fill(s: Session, d: Draft, r: Receipt, source_hash: str) -> None:
+    """Hasil baca AI masuk ke draf. Diabaikan bila draf sudah tidak menunggu dibaca."""
+    if _move(s, d.id, ("reading",), "open"):
+        s.refresh(d)
+        d.source_hash = source_hash
+        d.tx_type = r.tx_type or "out"
+        d.time_guessed = r.occurred_ts is None
+        d.occurred_ts = d.created_ts if r.occurred_ts is None else r.occurred_ts
+        d.description = d.caption or r.description
+        d.amount, d.deduction, d.deduction_note = r.amount, r.deduction, r.deduction_note
+        d.printed_total = r.printed_total
+    s.commit()
+    s.refresh(d)
+
+
+def fail(s: Session, d: Draft) -> None:
+    _move(s, d.id, ("reading",), "failed")
+    s.commit()
+    s.refresh(d)
+
+
+def _tx(d: Draft) -> TxInput:
+    return TxInput(d.tx_type, d.occurred_ts, d.description, d.amount, d.deduction, d.deduction_note)
+
+
+def problems(d: Draft) -> list[str]:
+    """Yang menghalangi simpan."""
+    if d.amount is None:
+        return ["Nilai belum terbaca"]
+    return ledger.validate(_tx(d))
+
+
+def warnings(s: Session, d: Draft) -> list[str]:
+    """Yang perlu dicek pemilik, tetapi tidak menghalangi simpan."""
+    out = []
+    if d.time_guessed:
+        out.append("Waktu tidak terbaca, dipakai waktu pesan")
+    if d.amount is None:
+        return out
+    counted = total(d.tx_type, d.amount, d.deduction)
+    if d.printed_total is not None and d.printed_total != counted:
+        out.append(f"Total di struk {format_rp(d.printed_total)}, hitungan {format_rp(counted)}")
+    day = wib_ts(wib_datetime(d.occurred_ts).replace(hour=0, minute=0, second=0))
+    same = ((Transaction.tx_type == d.tx_type) & (Transaction.amount == d.amount)
+            & (Transaction.occurred_ts >= day) & (Transaction.occurred_ts < day + 86400))
+    if d.source_hash:
+        same = or_(same, Transaction.source_hash == d.source_hash)
+    t = s.scalar(select(Transaction).where(same).order_by(Transaction.id.desc()).limit(1))
+    if t is not None:
+        out.append(f"Mungkin sudah tercatat: {t.description}, {format_rp(t.amount)}")
+    return out
+
+
+def save(s: Session, draft_id: int, now: int) -> Transaction | None:
+    """Draf menjadi transaksi, sekali saja. None bila tidak ada, sudah diproses, atau belum lengkap."""
+    d = _open(s, draft_id)
+    if d is None or problems(d):
+        return None
+    if not _move(s, d.id, ("open",), "saved"):
+        s.rollback()
+        return None
+    t = ledger.create(s, _tx(d), now, draft_id=d.id, source_hash=d.source_hash)
+    s.commit()
+    s.refresh(d)
+    return t
+
+
+def cancel(s: Session, draft_id: int) -> bool:
+    moved = _move(s, draft_id, ("open", "reading"), "cancelled")
+    s.commit()
+    return moved
+
+
+def _open(s: Session, draft_id: int) -> Draft | None:
+    d = s.get(Draft, draft_id, populate_existing=True)
+    return d if d is not None and d.status == "open" else None
+
+
+def start_edit(s: Session, draft_id: int, field: str) -> Draft | None:
+    """Ketikan pemilik berikutnya mengisi `field` draf ini; draf lain di chat yang sama berhenti menunggu."""
+    if field not in FIELDS:
+        raise ValueError(f"isian tidak dikenal: {field}")
+    d = _open(s, draft_id)
+    if d is None:
+        return None
+    stop_edit(s, d.chat_id)
+    d.editing = field
+    s.commit()
+    return d
+
+
+def stop_edit(s: Session, chat_id: int) -> None:
+    s.execute(update(Draft).where(Draft.chat_id == chat_id, Draft.editing.is_not(None)).values(editing=None))
+    s.commit()
+
+
+def editing(s: Session, chat_id: int) -> Draft | None:
+    return s.scalar(select(Draft).where(Draft.chat_id == chat_id, Draft.status == "open",
+                                        Draft.editing.is_not(None)).limit(1))
+
+
+def apply_edit(s: Session, d: Draft, text: str) -> None:
+    """Isi yang sedang ditunggu (`d.editing`). ValueError dengan pesan untuk pemilik bila tidak dikenali."""
+    if d.editing == "time":
+        d.occurred_ts = parse_when(text, d.occurred_ts, d.created_ts)
+        d.time_guessed = False
+    elif d.editing == "description":
+        value = clean(text)
+        if not value or len(value) > TEXT_MAX:
+            raise ValueError(f"Keterangan wajib diisi, maksimal {TEXT_MAX} karakter")
+        d.description = value
+    elif d.editing == "amount":
+        value = parse_amount(text)
+        if value == 0:
+            raise ValueError("Nilai harus lebih dari 0")
+        d.amount = value
+    elif d.editing == "deduction":
+        d.deduction, note = parse_deduction(text)
+        d.deduction_note = (note or d.deduction_note) if d.deduction else None
+    d.editing = None
+    s.commit()
+
+
+def toggle_type(s: Session, draft_id: int) -> Draft | None:
+    d = _open(s, draft_id)
+    if d is None:
+        return None
+    d.tx_type = "out" if d.tx_type == "in" else "in"
+    s.commit()
+    return d
+
+
+def cleanup(s: Session, now: int) -> None:
+    """Hapus draf lama; transaksi yang sudah tersimpan tidak ikut terhapus."""
+    s.execute(delete(Draft).where(Draft.created_ts < now - KEEP_SECONDS))
+    s.commit()

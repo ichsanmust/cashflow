@@ -1,4 +1,4 @@
-from sqlalchemy import BigInteger, Integer, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from cashflow.db import Base
@@ -51,3 +51,27 @@ class Transaction(Base):
     source_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)  # sha256 gambar
     created_ts: Mapped[int] = mapped_column(BigInteger)
     updated_ts: Mapped[int] = mapped_column(BigInteger)
+
+
+class Draft(Base):
+    """Kartu di chat Telegram yang belum tentu disimpan. Gambarnya sendiri tidak pernah disimpan."""
+    __tablename__ = "drafts"
+    __table_args__ = (UniqueConstraint("chat_id", "source_message_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    status: Mapped[str] = mapped_column(String(10), index=True)  # reading | open | saved | cancelled | failed
+    chat_id: Mapped[int] = mapped_column(BigInteger)
+    source_message_id: Mapped[int] = mapped_column(BigInteger)
+    card_message_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    file_id: Mapped[str | None] = mapped_column(String(255), nullable=True)  # id file di Telegram
+    caption: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    source_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    editing: Mapped[str | None] = mapped_column(String(16), nullable=True)  # isian yang sedang ditunggu dari pemilik
+    tx_type: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    occurred_ts: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    description: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    amount: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    deduction: Mapped[int] = mapped_column(BigInteger, default=0)
+    deduction_note: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    printed_total: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    time_guessed: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_ts: Mapped[int] = mapped_column(BigInteger, index=True)  # waktu pesan di Telegram

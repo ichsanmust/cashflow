@@ -1,0 +1,192 @@
+from dataclasses import replace
+from datetime import datetime
+
+import pytest
+
+from cashflow import drafts, ledger
+from cashflow.ai.receipt import Receipt
+from cashflow.ledger import TxInput
+from cashflow.models import Draft, Transaction
+from cashflow.timeutil import wib_ts
+from conftest import NOW
+
+CHAT = 777
+TX = TxInput("out", NOW, "transfer", 10_000, 1_000, "admin")
+RECEIPT = Receipt("in", NOW - 3600, "Gaji Desember", 1_000_000, 30_000, "pajak", 970_000)
+
+
+def reading(session, message_id=10, caption=None, now=NOW):
+    return drafts.new_reading(session, CHAT, message_id, "file-1", caption, now)
+
+
+def opened(session, message_id=10, tx=TX):
+    return drafts.new_open(session, CHAT, message_id, tx, NOW)
+
+
+def filled(session, receipt=RECEIPT, **kw):
+    d = reading(session, **kw)
+    drafts.fill(session, d, receipt, "hash-1")
+    return d
+
+
+def count(session):
+    return session.query(Transaction).count()
+
+
+def test_double_save_makes_one_transaction(session):
+    d = opened(session)
+    t = drafts.save(session, d.id, NOW)
+    assert (t.tx_type, t.amount, t.deduction, t.deduction_note, t.draft_id) == ("out", 10_000, 1_000, "admin", d.id)
+    assert drafts.save(session, d.id, NOW) is None
+    assert count(session) == 1 and session.get(Draft, d.id).status == "saved"
+
+
+def test_save_sees_status_changed_elsewhere(session, session_factory):
+    d = opened(session)
+    assert d.status == "open"
+    with session_factory() as other:
+        assert drafts.save(other, d.id, NOW) is not None
+    assert drafts.save(session, d.id, NOW) is None
+    assert count(session) == 1
+
+
+def test_cannot_save_cancelled_incomplete_reading_or_missing(session):
+    a = opened(session, 1)
+    assert drafts.cancel(session, a.id) is True and drafts.cancel(session, a.id) is False
+    b = filled(session, replace(RECEIPT, amount=None), message_id=2)
+    c = reading(session, 3)
+    d = opened(session, 4, TxInput("in", NOW, "gaji", 100, 200))   # potongan melebihi nilai
+    for draft_id in (a.id, b.id, c.id, d.id, 999):
+        assert drafts.save(session, draft_id, NOW) is None
+    assert count(session) == 0
+    assert drafts.problems(b) == ["Nilai belum terbaca"]
+    assert drafts.problems(d) == ["Potongan tidak boleh melebihi nilai"]
+
+
+def test_same_message_makes_one_draft(session):
+    assert reading(session) is not None and reading(session) is None and opened(session) is None
+    assert session.query(Draft).count() == 1
+
+
+def test_fill_from_receipt(session):
+    d = filled(session)
+    assert (d.status, d.tx_type, d.occurred_ts, d.description, d.amount, d.deduction, d.deduction_note, d.printed_total,
+            d.time_guessed) == ("open", "in", NOW - 3600, "Gaji Desember", 1_000_000, 30_000, "pajak", 970_000, False)
+    t = drafts.save(session, d.id, NOW + 5)
+    assert t.source_hash == "hash-1" and t.created_ts == NOW + 5
+
+
+def test_unknown_type_is_expense(session):
+    assert filled(session, replace(RECEIPT, tx_type=None)).tx_type == "out"
+
+
+def test_caption_becomes_description(session):
+    assert filled(session, caption="  THR \n 2026 ").description == "THR 2026"
+    assert filled(session, message_id=11, caption="   ").description == "Gaji Desember"
+    assert len(filled(session, message_id=12, caption="x" * 1000).description) == 255
+
+
+def test_missing_time_uses_message_time(session):
+    d = filled(session, replace(RECEIPT, occurred_ts=None), now=NOW - 50)
+    assert d.occurred_ts == NOW - 50 and d.time_guessed is True
+    assert any("Waktu" in w for w in drafts.warnings(session, d))
+    drafts.start_edit(session, d.id, "time")
+    drafts.apply_edit(session, d, "24/12 08:00")
+    assert d.time_guessed is False and d.occurred_ts == wib_ts(datetime(2026, 12, 24, 8, 0))
+
+
+def test_fill_ignores_draft_no_longer_reading(session):
+    d = reading(session)
+    drafts.cancel(session, d.id)
+    drafts.fill(session, d, RECEIPT, "h")
+    assert d.status == "cancelled" and d.amount is None
+
+
+def test_only_one_draft_is_edited(session):
+    a, b = opened(session, 1), opened(session, 2)
+    drafts.start_edit(session, a.id, "amount")
+    drafts.start_edit(session, b.id, "description")
+    assert drafts.editing(session, CHAT).id == b.id
+    assert session.get(Draft, a.id).editing is None
+    drafts.stop_edit(session, CHAT)
+    assert drafts.editing(session, CHAT) is None
+
+
+def test_saved_or_cancelled_draft_is_not_edited(session):
+    a, b = opened(session, 1), opened(session, 2)
+    drafts.start_edit(session, a.id, "amount")
+    drafts.save(session, a.id, NOW)
+    assert drafts.editing(session, CHAT) is None
+    assert drafts.start_edit(session, a.id, "amount") is None
+    drafts.cancel(session, b.id)
+    assert drafts.start_edit(session, b.id, "amount") is None and drafts.toggle_type(session, b.id) is None
+
+
+@pytest.mark.parametrize("field,text,attr,want", [
+    ("amount", "12rb", "amount", 12_000), ("description", "  kopi  susu ", "description", "kopi susu"),
+    ("deduction", "2rb layanan", "deduction_note", "layanan"), ("deduction", "2rb", "deduction_note", "admin"),
+    ("deduction", "0", "deduction_note", None)])
+def test_apply_edit(session, field, text, attr, want):
+    d = opened(session)
+    drafts.start_edit(session, d.id, field)
+    drafts.apply_edit(session, d, text)
+    session.expire_all()
+    assert getattr(d, attr) == want and d.editing is None
+
+
+@pytest.mark.parametrize("field,text", [
+    ("amount", "abc"), ("amount", "0"), ("description", "  "), ("description", "x" * 256), ("deduction", "pajak"),
+    ("time", "kemarin")])
+def test_bad_edit_keeps_draft_and_editing(session, field, text):
+    d = opened(session)
+    drafts.start_edit(session, d.id, field)
+    with pytest.raises(ValueError):
+        drafts.apply_edit(session, d, text)
+    session.expire_all()
+    assert d.editing == field and (d.amount, d.description, d.deduction, d.occurred_ts) == (10_000, "transfer", 1_000, NOW)
+
+
+def test_toggle_type(session):
+    d = opened(session)
+    assert drafts.toggle_type(session, d.id).tx_type == "in"
+    assert drafts.toggle_type(session, d.id).tx_type == "out"
+
+
+def test_warnings(session):
+    d1 = filled(session, Receipt("out", NOW, "transfer", 10_000, 1_000, "admin", 12_000))
+    assert drafts.warnings(session, d1) == ["Total di struk Rp 12.000, hitungan Rp 11.000"]
+    midnight = wib_ts(datetime(2026, 12, 25))
+    ledger.create(session, TxInput("out", midnight, "kopi", 25_000), now=NOW)
+    ledger.create(session, TxInput("in", NOW, "jual", 30_000), now=NOW)
+    ledger.create(session, TxInput("out", midnight - 1, "kemarin", 40_000), now=NOW)
+    session.commit()
+
+    def same(tx, mid):
+        return drafts.warnings(session, opened(session, mid, tx))
+    assert same(TxInput("out", NOW, "x", 25_000), 20) == ["Mungkin sudah tercatat: kopi, Rp 25.000"]
+    assert same(TxInput("out", NOW, "x", 30_000), 21) == []   # tipe beda
+    assert same(TxInput("out", NOW, "x", 40_000), 22) == []   # hari beda
+
+
+def test_same_image_warns_even_after_edit(session):
+    drafts.save(session, filled(session).id, NOW)
+    d = filled(session, replace(RECEIPT, amount=5, deduction=0, printed_total=None), message_id=11)
+    assert drafts.warnings(session, d) == ["Mungkin sudah tercatat: Gaji Desember, Rp 1.000.000"]
+
+
+def test_next_reading_is_oldest_first(session):
+    a, b = reading(session, 1), reading(session, 2)
+    assert drafts.next_reading(session).id == a.id
+    drafts.fail(session, a)
+    assert a.status == "failed" and drafts.next_reading(session).id == b.id
+    drafts.fill(session, b, RECEIPT, "h")
+    assert drafts.next_reading(session) is None
+
+
+def test_cleanup_removes_after_7_days(session):
+    old = drafts.new_open(session, CHAT, 1, TX, NOW - 7 * 86400 - 1)
+    drafts.save(session, old.id, NOW)
+    keep = drafts.new_open(session, CHAT, 2, TX, NOW - 7 * 86400 + 1)
+    drafts.cleanup(session, NOW)
+    assert [d.id for d in session.query(Draft)] == [keep.id]
+    assert count(session) == 1
