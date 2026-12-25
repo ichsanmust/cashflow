@@ -1,8 +1,11 @@
+import asyncio
 import json
 
+import httpx
 import pytest
 
 from cashflow.models import Transaction
+from cashflow.web import import_api
 from conftest import ORIGIN
 from test_importer import COLS, CSV, HEAD, xlsx
 
@@ -84,3 +87,40 @@ def test_unreadable_file(client, data):
 def test_too_large_413(client):
     for path in (PREVIEW, COMMIT):
         assert send(client, path, b"x" * (4 * 1024 * 1024 + 1), CHOSEN).status_code == 413
+
+
+async def test_next_file_is_received_only_on_its_turn(app, client):
+    """File kedua belum dibaca dari jaringan selama yang pertama masih diproses."""
+    first_go, received = asyncio.Event(), []
+
+    def body(name, wait=None):
+        async def chunks():
+            received.append(name)
+            if wait:
+                await wait.wait()
+            yield CSV if isinstance(CSV, bytes) else CSV.encode()
+        return chunks()
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://testserver", headers=ORIGIN,
+                                 cookies=dict(client.cookies)) as c:
+        first = asyncio.create_task(c.post("/api/import/preview", content=body("satu", first_go)))
+        await asyncio.sleep(0.2)
+        turn = app.state.import_turn
+        assert turn.locked()
+        second = asyncio.create_task(c.post("/api/import/preview", content=body("dua")))
+        await asyncio.sleep(0.2)
+        assert received == ["satu"]
+        first_go.set()
+        assert [(await r).status_code for r in (first, second)] == [200, 200]
+    assert received == ["satu", "dua"] and not turn.locked()
+
+
+async def test_stalled_upload_gives_up_its_turn(app, client, monkeypatch):
+    monkeypatch.setattr(import_api, "READ_S", 0.1)
+
+    async def stuck():
+        yield b"a"
+        await asyncio.sleep(30)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://testserver", headers=ORIGIN,
+                                 cookies=dict(client.cookies)) as c:
+        assert (await c.post("/api/import/preview", content=stuck())).status_code == 408
+    assert not app.state.import_turn.locked()

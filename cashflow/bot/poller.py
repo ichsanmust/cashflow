@@ -11,7 +11,7 @@ import httpx
 from cashflow import drafts
 from cashflow.bot.handler import Handler
 from cashflow.bot.telegram import Telegram, TelegramError
-from cashflow.db import DB_DOWN
+from cashflow.db import DB_DOWN, run_db
 from cashflow.settings_store import get_state, load_settings, set_state
 
 log = logging.getLogger(__name__)
@@ -100,18 +100,17 @@ class Poller:
         pause, self._pause = max(self._pause, at_least), min(self._pause * 2, MAX_PAUSE_S)
         await self._sleep(pause)
 
-    def _wanted_token(self) -> str:
-        with self._sf() as s:
-            st = load_settings(s)
+    async def _wanted_token(self) -> str:
+        st = await run_db(self._sf, load_settings)
         return st.telegram_bot_token if st.bot_enabled else ""
 
     async def _round(self) -> None:
-        self._cleanup()
-        token = self._wanted_token()
+        await self._cleanup()
+        token = await self._wanted_token()
         if token != self._token:
             await self._disconnect()
             if token:
-                self._connect(token)
+                await self._connect(token)
         if not token:
             self._set("off")
             return await self._sleep(IDLE_S)
@@ -123,8 +122,8 @@ class Poller:
         if self._offset is not None:
             # Offset sudah diterima Telegram, jadi tidak perlu lagi. Menyimpannya terus berbahaya: setelah seminggu
             # sepi, nomor update berikutnya acak dan bisa lebih kecil.
-            self._save_offset(None)
-        if updates and self._wanted_token() != token:
+            await self._save_offset(None)
+        if updates and await self._wanted_token() != token:
             return   # setting berubah saat menunggu; pesannya masih ditahan Telegram
         for update in updates:
             await self._handle(update)
@@ -150,20 +149,22 @@ class Poller:
                 await self._handler.sorry(update)
             except Exception as failed:
                 log.warning("pemilik tidak bisa diberi tahu: %s", type(failed).__name__)
-        self._save_offset(update_id + 1)
+        await self._save_offset(update_id + 1)
 
-    def _save_offset(self, offset: int | None) -> None:
-        with self._sf() as s:
-            set_state(s, f"tg_offset:{_bot_id(self._token)}", offset)
+    async def _save_offset(self, offset: int | None) -> None:
+        await run_db(self._sf, lambda s: set_state(s, f"tg_offset:{_bot_id(self._token)}", offset))
         self._offset = offset
 
-    def _connect(self, token: str) -> None:
+    async def _connect(self, token: str) -> None:
         bot_id = _bot_id(token)
-        with self._sf() as s:
-            self._offset = get_state(s, f"tg_offset:{bot_id}")
+
+        def load(s):
+            offset = get_state(s, f"tg_offset:{bot_id}")
             if get_state(s, "tg_bot") != bot_id:
                 drafts.clear(s)   # nomor pesan dihitung per bot: draf bot lama bisa bentrok dengan pesan di bot ini
                 set_state(s, "tg_bot", bot_id)
+            return offset
+        self._offset = await run_db(self._sf, load)
         self._token = token
         self._tg = Telegram(token, self._http)
         self._handler = self._make_handler(self._sf, self._tg)
@@ -198,8 +199,7 @@ class Poller:
                 pause = 1
                 await handler.wake.wait()
 
-    def _cleanup(self) -> None:
+    async def _cleanup(self) -> None:
         if time.monotonic() - self._cleaned >= CLEANUP_S:
-            with self._sf() as s:
-                drafts.cleanup(s, int(time.time()))
+            await run_db(self._sf, lambda s: drafts.cleanup(s, int(time.time())))
             self._cleaned = time.monotonic()

@@ -54,3 +54,4 @@ Bug fix:
 
 | Tanggal | Bug | Catatan | Status | Commit |
 |---|---|---|---|---|
+| 2026-12-25 | Lima kekurangan kecil versi pertama: database menggantung, ketikan bot, isian form, kartu lama, memori impor | [fixes/2026-12-25-kekurangan-kecil.md](fixes/2026-12-25-kekurangan-kecil.md) | Ditemukan (perbaikan di branch, menunggu merge) | branch `fix/kekurangan-kecil` |

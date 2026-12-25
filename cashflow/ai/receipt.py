@@ -155,7 +155,7 @@ async def read(client, model: str, images: list[bytes], now: int, on_usage=None)
         try:
             answer = await client.chat(model, SYSTEM, user, images)
             if on_usage:
-                on_usage(answer.prompt_tokens, answer.completion_tokens)
+                await on_usage(answer.prompt_tokens, answer.completion_tokens)
             return parse(answer.text, now)
         except (LLMError, ValueError) as e:
             log.warning("baca struk gagal: %s", e)

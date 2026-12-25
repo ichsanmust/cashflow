@@ -29,6 +29,13 @@ CUR = at(2026, 12, 25, 9, 0)
     ("keluar 50rb 2 kopi", ("out", 50_000, "2 kopi", 0, None)),
     ("keluar 1jt transfer bca biaya admin 2500", ("out", 1_000_000, "transfer bca", 2_500, "admin")),
     ("keluar 500rb bayar admin 2 orang", ("out", 500_000, "bayar admin 2 orang", 0, None)),
+    ("keluar 500rb bayar admin 100 orang", ("out", 500_000, "bayar admin 100 orang", 0, None)),
+    ("keluar 10rb transfer admin 500 bank", ("out", 10_000, "transfer", 500, "bank")),
+    ("keluar 10rb transfer admin 2500 bulan ini", ("out", 10_000, "transfer", 2_500, "bulan ini")),
+    ("keluar 10rb transfer admin 500 bulan ini", ("out", 10_000, "transfer", 500, "bulan ini")),
+    ("masuk 5jt gaji potongan 500 paket data", ("in", 5_000_000, "gaji", 500, "paket data")),
+    ("keluar 10rb transfer admin 500 orang tua", ("out", 10_000, "transfer", 500, "orang tua")),
+    ("keluar 25000 500 gram gula", ("out", 25_000, "500 gram gula", 0, None)),
     ("keluar 200rb sewa admin 12 bulan", ("out", 200_000, "sewa admin 12 bulan", 0, None)),
     ("keluar 75rb baju potongan 20 persen", ("out", 75_000, "baju potongan 20 persen", 0, None)),
     ("keluar 10rb transfer admin 1rb bank", ("out", 10_000, "transfer", 1_000, "bank")),
@@ -41,7 +48,8 @@ def test_text(text, want):
 @pytest.mark.parametrize("text", [
     "", "halo", "keluar", "keluar makan 25rb", "keluar 25rb", "keluar 25 rb", "masuk 1.250jt gaji", "keluar 0 kopi",
     "keluar -5rb kopi", "keluarga 25rb makan", "keluar 25rb5 kopi", "/start", "keluar 25rb admin 1000",
-    "keluar 2 kopi 30rb", "keluar 5 x 10rb es", "keluar 1 juta 500 ribu laptop", "keluar 25 000 kopi", "keluar 25 kopi",
+    "keluar 2 kopi 30rb", "keluar 5 x 10rb es", "keluar 1 juta 500 ribu laptop", "keluar 25 000 kopi", "keluar 25 kopi", "keluar 25 500 gram gula", "keluar 25000 500 kopi",
+    "keluar 1250 000 paket internet", "keluar 1500 000 unit laptop", "keluar 25000 000 unit mobil", "keluar 1250 500 paket internet",
     "keluar 25 ribuan kopi", "keluar 12 desember 50rb bensin", "keluar 500 permen 2rb", "keluar 25000 rupiah",
     "keluar 25rb rupiah", "masuk 5jt gaji potongan 200rb pajak admin 5rb", "masuk 5jt gaji potongan pajak 30rb",
     "masuk 5jt gaji potongan: 30rb", "masuk 5jt gaji potongan pajak 30000", "keluar 50rb topup admin: 2500"])
