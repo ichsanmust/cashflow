@@ -41,8 +41,8 @@ git log --oneline -- cashflow/auth.py
 
 ### Fitur
 
-- `8e3950f` Transaksi bisa disaring: Semua, Pemasukan, atau Pengeluaran, dengan jumlahnya. Total di atas tetap total sebulan. Deploy: belum
-- `8e3950f` Tabel, chart, dan kartu bulan berjalan menampilkan lingkaran berputar selama datanya dimuat. Deploy: belum
+- `8e3950f` Transaksi bisa disaring: Semua, Pemasukan, atau Pengeluaran, dengan jumlahnya. Total di atas tetap total sebulan. Deploy: lokal sejak 2026-12-25; VPS belum
+- `8e3950f` Tabel, chart, dan kartu bulan berjalan menampilkan lingkaran berputar selama datanya dimuat. Deploy: lokal sejak 2026-12-25; VPS belum
 - Tampilan disesuaikan untuk Lenovo Legion Tab Gen 3 (tegak dan mendatar) dan iPhone 15 Pro: tombol dan isian minimal 44 px di layar sentuh, dan isi tidak tertutup Dynamic Island saat iPhone mendatar. Detail: [spec bagian 7](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: lokal sejak 2026-12-25; VPS belum
 - Resume dibuka dengan kartu bulan berjalan (sisa, masuk, keluar, dibanding bulan lalu sampai tanggal yang sama), dan transaksi dari gambar punya ikon i berisi token AI-nya (migrasi 0008). Detail: [spec bagian 7](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: lokal sejak 2026-12-25; VPS belum
 - Resume menampilkan token input dan output AI per bulan dan per tahun, dicatat setiap kali gambar dibaca (migrasi 0007). Detail: [spec bagian 7](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: lokal sejak 2026-12-25; VPS belum
