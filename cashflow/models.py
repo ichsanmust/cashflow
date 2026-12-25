@@ -41,6 +41,16 @@ class AIConnection(Base):
     api_key_enc: Mapped[str] = mapped_column(Text)
 
 
+class AIUsage(Base):
+    """Satu panggilan AI untuk membaca gambar."""
+    __tablename__ = "ai_usage"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    ts: Mapped[int] = mapped_column(BigInteger, index=True)  # waktu gambarnya dikirim
+    model: Mapped[str] = mapped_column(String(100))
+    input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)  # NULL: tidak dilaporkan penyedia
+    output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
 class UserSession(Base):
     __tablename__ = "user_sessions"
     token: Mapped[str] = mapped_column(String(64), primary_key=True)

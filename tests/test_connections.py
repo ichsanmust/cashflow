@@ -29,7 +29,7 @@ def test_first_connection_is_used_and_key_is_hidden(session):
 async def test_reading_follows_the_connection_in_use(session, session_factory, monkeypatch):
     seen = []
 
-    async def read(client, model, images, now):
+    async def read(client, model, images, now, on_usage):
         seen.append((client.base_url, client._api_key, model))
     monkeypatch.setattr(receipt, "read", read)
     with pytest.raises(NotConfigured, match="belum diisi"):

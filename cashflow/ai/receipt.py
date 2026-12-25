@@ -147,12 +147,16 @@ def parse(text: str, now: int) -> Receipt:
     )
 
 
-async def read(client, model: str, images: list[bytes], now: int) -> Receipt:
+async def read(client, model: str, images: list[bytes], now: int, on_usage=None) -> Receipt:
+    """on_usage(token input, token output) dipanggil untuk setiap jawaban, termasuk yang tidak bisa dipakai."""
     user = f"Baca dokumen ini. Hari ini {wib_datetime(now):%Y-%m-%d}."
     error: Exception | None = None
     for _ in range(ATTEMPTS):
         try:
-            return parse((await client.chat(model, SYSTEM, user, images)).text, now)
+            answer = await client.chat(model, SYSTEM, user, images)
+            if on_usage:
+                on_usage(answer.prompt_tokens, answer.completion_tokens)
+            return parse(answer.text, now)
         except (LLMError, ValueError) as e:
             log.warning("baca struk gagal: %s", e)
             error = e

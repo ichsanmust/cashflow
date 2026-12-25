@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from cashflow import secret_box
-from cashflow.ai import receipt
+from cashflow.ai import receipt, usage
 from cashflow.ai.llm import AnthropicClient, LLMClient
 from cashflow.ai.receipt import NotConfigured, Receipt
 from cashflow.models import AIConnection, Setting
@@ -169,4 +169,5 @@ async def read_active(session_factory, images: list[bytes], now: int) -> Receipt
         if c is None:
             raise NotConfigured("Koneksi AI belum diisi. Lengkapi di menu Setting.")
         client, model = client_for(c), c.model
-    return await receipt.read(client, model, images, now)
+    return await receipt.read(client, model, images, now,
+                              on_usage=lambda i, o: usage.record(session_factory, model, i, o, now))

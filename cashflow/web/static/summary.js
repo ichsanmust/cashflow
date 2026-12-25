@@ -1,5 +1,5 @@
 // Resume: total setahun, chart batang Masuk vs Keluar per bulan, dan tabel bulan yang punya data.
-import { formatRp, shortRp } from "/static/money.js";
+import { amountText, formatRp, shortRp } from "/static/money.js";
 import { api, el, initShell, live, loadError, MONTHS, wibNow } from "/static/shell.js";
 
 const $ = (id) => document.getElementById(id);
@@ -111,6 +111,21 @@ function monthRow(year, m) {
     el("td", { class: "r muted go", text: "›", "aria-hidden": "true" }));
 }
 
+/** Token menurut bulan gambarnya dikirim, bukan tanggal di struknya. */
+function renderAi(ai) {
+  $("ai-sec").hidden = !ai.calls;
+  if (!ai.calls) return;
+  const num = (label, value) => el("div", { class: "cyc-tile" }, el("span", { class: "cyc-tile-lbl", text: label }),
+    el("span", { class: "cyc-tile-main num", text: amountText(value) }));
+  $("ai-totals").replaceChildren(
+    el("div", { class: "cyc-tiles sum-tiles" }, num("Dibaca AI", ai.calls), num("Input", ai.input), num("Output", ai.output)),
+    ai.unknown ? el("p", { class: "note", text: `${amountText(ai.unknown)} pembacaan tidak dilaporkan tokennya oleh penyedia AI, jadi jumlah di atas kurang dari sebenarnya.` }) : "");
+  $("ai-months").replaceChildren(el("table", { class: "months" },
+    el("thead", {}, el("tr", {}, ["Bulan", "Dibaca", "Input", "Output"].map((h, i) => el("th", { class: i ? "r" : "", text: h })))),
+    el("tbody", {}, [...ai.months].reverse().map((m) => el("tr", {}, el("td", { text: MONTHS[m.month - 1] }),
+      [m.calls, m.input, m.output].map((v) => el("td", { class: "r num", text: amountText(v) })))))));
+}
+
 function render() {
   const d = view.data;
   const years = [...new Set([...d.years, d.year])].sort((a, b) => b - a);
@@ -126,6 +141,7 @@ function render() {
     el("thead", {}, el("tr", {}, ["Bulan", "Masuk", "Keluar", "Sisa", ""].map((h, i) =>
       el("th", { class: i ? "r" : "", text: h })))),
     el("tbody", {}, rows.map((m) => monthRow(d.year, m)))));
+  renderAi(d.ai);
   renderChart();
 }
 
@@ -148,7 +164,7 @@ async function load() {
   // angka tahun sebelumnya tidak boleh tampil di bawah tahun yang baru dipilih
   view.data = null;
   hideTip();
-  $("chart-sec").hidden = $("months-sec").hidden = true;
+  $("chart-sec").hidden = $("months-sec").hidden = $("ai-sec").hidden = true;
   $("totals").replaceChildren(el("div", { class: "empty", text: "Memuat…" }));
   try {
     const data = await api(`/api/summary?year=${view.year}`);

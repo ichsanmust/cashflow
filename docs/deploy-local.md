@@ -108,7 +108,7 @@ Agent memverifikasi:
 .venv/bin/python -c "from sqlalchemy import create_engine, inspect; from cashflow.config import get_env; print(sorted(inspect(create_engine(get_env().database_url)).get_table_names()))"
 ```
 
-Harus berisi `ai_connections`, `alembic_version`, `bot_state`, `drafts`, `settings`, `transactions`, `user_sessions`, dan `users`.
+Harus berisi `ai_connections`, `ai_usage`, `alembic_version`, `bot_state`, `drafts`, `settings`, `transactions`, `user_sessions`, dan `users`.
 
 ---
 

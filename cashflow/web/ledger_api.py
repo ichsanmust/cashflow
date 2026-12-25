@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, StrictInt, StrictStr, ValidationError
 
 from cashflow import ledger
+from cashflow.ai import usage
 from cashflow.money import total
 from cashflow.timeutil import wib_datetime, wib_ts
 from cashflow.web.api import _now, authed, mutating
@@ -87,7 +88,7 @@ async def get_summary(request: Request, year: str | None = None):
     if not _YEAR.fullmatch(year):
         raise HTTPException(422, f"Tahun harus antara {ledger.MIN_YEAR} dan {ledger.MAX_YEAR}")
     with request.app.state.session_factory() as s:
-        return ledger.year_summary(s, int(year), now)
+        return {**ledger.year_summary(s, int(year), now), "ai": usage.year(s, int(year))}
 
 
 @router.get("/transactions", dependencies=authed)

@@ -132,6 +132,8 @@ November   10,0 jt   6,9 jt    3,1 jt   >
 ```
 Pilihan tahun berisi tahun yang punya data dan tahun berjalan. Tap satu bulan membuka daftar transaksinya. Di daftar, angka tampil penuh dalam rupiah.
 
+**Token AI (ditambahkan 2026-12-25):** di bawah daftar bulan tampil berapa kali AI membaca gambar serta token input dan outputnya, setahun dan per bulan, menurut waktu gambarnya dikirim. Dicatat per panggilan di tabel `ai_usage`, termasuk yang gagal atau tidak jadi disimpan karena tetap ditagih. Tombol tes di Setting tidak dihitung.
+
 ### Transaksi
 Daftar satu bulan, terbaru di atas, dengan total bulan itu. Ada tombol tambah (form manual), ubah, dan hapus dengan konfirmasi. Form menampilkan total yang langsung dihitung. Saat menambah, pemilik bisa mengunggah gambar atau PDF (maksimal 10 MB): AI mengisi form, pemilik mengecek lalu menyimpan. Filenya tidak disimpan.
 
