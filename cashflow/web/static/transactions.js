@@ -1,5 +1,6 @@
 // Transaksi: daftar satu bulan, form tambah/ubah, dan hapus dengan konfirmasi.
 import { amountText, formatRp, groupInput, MAX_AMOUNT, parseAmount, tooLarge, total } from "/static/money.js";
+import { onPrivacy, rp, signClass } from "/static/privacy.js";
 import { catchFiles, dropzone } from "/static/dropzone.js";
 import { infoIcon } from "/static/info.js";
 import { api, ApiError, busy, el, errorText, initShell, kept, live, loadError, loading, MONTHS, upload, wibNow } from "/static/shell.js";
@@ -21,8 +22,6 @@ function shift(ym, step) {
 
 /** "2026-12-25T13:20" -> "25 Des, 13:20" (tahun sudah ada di judul bulan). */
 const when = (at) => `${Number(at.slice(8, 10))} ${MONTHS[Number(at.slice(5, 7)) - 1].slice(0, 3)}, ${at.slice(11)}`;
-
-const sign = (n) => (n < 0 ? "down" : n > 0 ? "up" : "");
 
 const SAVE_TIMEOUT_MS = 20000;
 const MAX_FILE = 10 * 1024 * 1024;   // sama dengan batas server
@@ -54,7 +53,7 @@ function gone(box) {
 // ---- daftar -------------------------------------------------------------------------------
 function tile(label, value, cls) {
   return el("div", { class: "cyc-tile" }, el("span", { class: "cyc-tile-lbl", text: label }),
-    el("span", { class: `cyc-tile-main num ${cls}`, text: formatRp(value) }));
+    el("span", { class: `cyc-tile-main num ${cls}`, text: rp(value) }));
 }
 
 /** Isi ikon i di transaksi yang berasal dari gambar. */
@@ -68,7 +67,7 @@ function tokenText(ai) {
 function row(item, fresh) {
   const income = item.type === "in";
   const extra = item.deduction
-    ? `Nilai ${formatRp(item.amount)} ${income ? "− potongan" : "+ admin"} ${formatRp(item.deduction)}` +
+    ? `Nilai ${rp(item.amount)} ${income ? "− potongan" : "+ admin"} ${rp(item.deduction)}` +
       (item.deduction_note ? ` (${item.deduction_note})` : "")
     : "";
   return el("tr", { class: fresh && "fresh" },
@@ -77,7 +76,7 @@ function row(item, fresh) {
     el("td", { class: "muted num", text: when(item.occurred_at) }),
     el("td", { class: "r amount" },
       el("span", { class: "label", text: income ? "Pemasukan" : "Pengeluaran" }),
-      el("span", { class: `num ${income ? "up" : "down"}`, text: `${income ? "+" : "−"}${formatRp(item.total)}` })),
+      el("span", { class: `num ${income ? "up" : "down"}`, text: `${income ? "+" : "−"}${rp(item.total)}` })),
     el("td", { class: "r row-actions" },
       el("button", { class: "btn", type: "button", text: "Ubah", "aria-label": `Ubah ${item.description}`,
                      onclick: () => openForm(item) }),
@@ -110,7 +109,7 @@ function setType(type) {
 /** Total di atas tetap total sebulan; filter tipe hanya menyaring daftarnya. */
 function render(data, known = null) {
   $("totals").replaceChildren(el("div", { class: "cyc-tiles tx-tiles" }, tile("Masuk", data.totals.in, ""),
-    tile("Keluar", data.totals.out, ""), tile("Sisa", data.totals.net, sign(data.totals.net))));
+    tile("Keluar", data.totals.out, ""), tile("Sisa", data.totals.net, signClass(data.totals.net))));
   paintFilter();
   const items = data.items.filter((item) => !view.type || item.type === view.type);
   if (!items.length) {
@@ -432,7 +431,7 @@ function confirmDelete(item) {
   const box = openDialog("confirm-modal", "Hapus transaksi", [
     el("div", { class: "modal-body" },
       el("h4", { class: "modal-title", text: "Hapus transaksi ini?" }),
-      el("p", { class: "modal-text", text: `"${item.description}" senilai ${formatRp(item.total)} akan dihapus permanen.` }),
+      el("p", { class: "modal-text", text: `"${item.description}" senilai ${rp(item.total)} akan dihapus permanen.` }),
       err),
     el("div", { class: "modal-actions" }, cancel, remove)]);
   cancel.focus();
@@ -445,6 +444,7 @@ $("next").addEventListener("click", () => go(shift(view.month, 1)));
 
 catchFiles({ zone: () => view.zone, open: () => openForm(null) });
 
+onPrivacy(() => { if (view.data) render(view.data); });
 live("transactions", () => refresh());
 live("sync", () => refresh());
 initShell();

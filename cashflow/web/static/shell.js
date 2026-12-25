@@ -1,4 +1,6 @@
 // Shared page shell: navigation, DOM helper, busy buttons, REST helper.
+import { isHidden, onPrivacy, togglePrivacy } from "/static/privacy.js";
+
 const TABS = [["/", "Resume"], ["/transactions", "Transaksi"], ["/settings", "Setting"]];
 export const APP_NAME = "Cashflow";
 
@@ -231,6 +233,29 @@ document.addEventListener("click", (ev) => {
   try { f.showPicker(); } catch { /* old browser: the icon still opens it */ }
 });
 
+/** Tombol mata: garis coretnya muncul (lewat CSS) selama angka disembunyikan. */
+function privacyButton() {
+  const NS = "http://www.w3.org/2000/svg";
+  const icon = document.createElementNS(NS, "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  for (const [cls, d] of [["", "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"],
+    ["", "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"], ["slash", "M4 4l16 16"]]) {
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("d", d);
+    path.setAttribute("class", cls);
+    icon.append(path);
+  }
+  const btn = el("button", { class: "linkbtn eye", type: "button", "aria-label": "Sembunyikan angka", onclick: togglePrivacy }, icon);
+  const paint = () => {
+    btn.setAttribute("aria-pressed", String(isHidden()));
+    btn.title = isHidden() ? "Tampilkan angka" : "Sembunyikan angka";
+  };
+  onPrivacy(paint);
+  paint();
+  return btn;
+}
+
 /** Renders the nav into <header id="nav">, plus the bottom menu on phones. */
 export function initShell() {
   const host = document.getElementById("nav");
@@ -242,7 +267,7 @@ export function initShell() {
   host.replaceWith(el("header", { class: "nav", id: "nav" },
     el("span", { class: "brand", text: APP_NAME }),
     tabs("tabs", "Menu utama"),
-    el("div", { class: "nav-right" }, badge,
+    el("div", { class: "nav-right" }, badge, privacyButton(),
       el("button", { class: "linkbtn", type: "button", text: "Logout", onclick: logout }))));
   document.body.append(tabs("bottom-nav", "Menu bawah"));
   connectLive(badge);

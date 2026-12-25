@@ -1,7 +1,7 @@
 // Setting: Telegram, koneksi AI, impor CSV, dan ganti password.
 // Token, chat ID, dan API key tidak pernah dikirim server: kolomnya selalu kosong, kosong = tidak diubah.
 import { infoIcon } from "/static/info.js";
-import { formatRp } from "/static/money.js";
+import { onPrivacy, rp } from "/static/privacy.js";
 import { catchFiles, dropzone, progressBar } from "/static/dropzone.js";
 import { api, busy, el, errorText, initShell, live, loadError, MONTHS, upload } from "/static/shell.js";
 
@@ -426,7 +426,7 @@ function tile(label, value) {
 function sampleRow(item) {
   const income = item.type === "in";
   const extra = item.deduction
-    ? `Nilai ${formatRp(item.amount)} ${income ? "− potongan" : "+ admin"} ${formatRp(item.deduction)}` +
+    ? `Nilai ${rp(item.amount)} ${income ? "− potongan" : "+ admin"} ${rp(item.deduction)}` +
       (item.deduction_note ? ` (${item.deduction_note})` : "")
     : "";
   return el("tr", {},
@@ -434,7 +434,7 @@ function sampleRow(item) {
     el("td", { class: "muted num", text: when(item.occurred_at) }),
     el("td", { class: "r amount" },
       el("span", { class: "label", text: income ? "Pemasukan" : "Pengeluaran" }),
-      el("span", { class: `num ${income ? "up" : "down"}`, text: `${income ? "+" : "−"}${formatRp(item.total)}` })));
+      el("span", { class: `num ${income ? "up" : "down"}`, text: `${income ? "+" : "−"}${rp(item.total)}` })));
 }
 
 function table(heads, rows) {
@@ -443,7 +443,11 @@ function table(heads, rows) {
     el("tbody", {}, rows));
 }
 
+let painted = null;   // pratinjau yang sedang tampil, untuk digambar ulang saat angka disembunyikan
+onPrivacy(() => { if ($("import-result").childElementCount) paintResult(painted); });
+
 function paintResult(data) {
+  painted = data;
   const alert = (text) => el("p", { class: "error", role: "alert", text });
   const parts = [];
   if (data.problem) parts.push(alert(data.problem));
@@ -455,7 +459,7 @@ function paintResult(data) {
   if (data.ready) {
     parts.push(el("div", { class: "kv tx-total" },
       [["Masuk", data.totals.in], ["Keluar", data.totals.out], ["Sisa", data.totals.net]].flatMap(([k, v]) =>
-        [el("span", { class: "k", text: `${k} (yang siap)` }), el("span", { class: "v num", text: formatRp(v) })])));
+        [el("span", { class: "k", text: `${k} (yang siap)` }), el("span", { class: "v num", text: rp(v) })])));
     parts.push(el("p", { class: "label", text: `Contoh ${data.sample.length} baris pertama yang siap` }),
       table([["Keterangan", ""], ["Waktu", ""], ["Total", "r"]], data.sample.map(sampleRow)));
   }
