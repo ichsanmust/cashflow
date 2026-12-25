@@ -15,7 +15,8 @@ from cashflow.web.api import _now, mutating
 MAX_BODY = 4 * 1024 * 1024
 BAD_SHOWN = 100
 SAMPLE = 5
-_LOCK = threading.Lock()   # dua klik Impor bersamaan tidak boleh sama-sama menganggap datanya baru
+# Satu per satu: dua klik Impor tidak boleh sama-sama menganggap datanya baru, dan file besar memakan memori.
+_LOCK = threading.Lock()
 
 router = APIRouter(prefix="/api/import", dependencies=mutating)
 
@@ -34,7 +35,9 @@ async def _body(request: Request) -> ImportBody:
         if len(raw) > MAX_BODY:
             raise HTTPException(413, "File terlalu besar, maksimal 4 MB")
     try:
-        return ImportBody.model_validate(json.loads(raw))
+        body = ImportBody.model_validate(json.loads(raw))
+        body.csv.encode()   # karakter rusak ditolak di sini, bukan oleh database
+        return body
     except (ValidationError, ValueError, RecursionError):
         raise HTTPException(422, "Permintaan impor tidak lengkap") from None
 
@@ -57,12 +60,13 @@ def post_preview(request: Request, body: ImportBody = Depends(_body)):
             [r[time_at] for r in rows if time_at is not None and 0 <= time_at < len(r)])
     except ValueError as e:
         raise HTTPException(422, str(e)) from None
-    with request.app.state.session_factory() as s:
+    with _LOCK, request.app.state.session_factory() as s:
         try:
             p = importer.plan(s, body.csv, columns, order)
         except ValueError as e:   # kolom belum lengkap: halaman tetap perlu judul kolomnya
             p, problem = importer.ImportPlan([], [], 0), str(e)
     return {"headers": headers, "columns": columns, "date_order": order, "problem": problem,
+            "warnings": p.warnings,
             "ready": len(p.ready), "existing": p.existing, "bad_count": len(p.bad),
             "bad": [{"row": n, "reason": why} for n, why in p.bad[:BAD_SHOWN]],
             "totals": ledger.totals(p.ready), "sample": [_item(t) for t in p.ready[:SAMPLE]]}

@@ -6,7 +6,7 @@ import csv
 import io
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from sqlalchemy import select
@@ -16,16 +16,20 @@ from cashflow import ledger
 from cashflow.bot.text_input import clean
 from cashflow.ledger import TxInput
 from cashflow.models import Transaction
-from cashflow.money import parse_amount
+from cashflow.money import format_rp, parse_amount
 from cashflow.timeutil import wib_ts
 
 FIELDS = {"time": "Waktu", "type": "Tipe", "description": "Keterangan", "amount": "Nilai", "deduction": "Potongan",
           "deduction_note": "Keterangan potongan"}
 REQUIRED = ("time", "type", "description", "amount")
 _TYPES = {"masuk": "in", "pemasukan": "in", "keluar": "out", "pengeluaran": "out"}
-# urutan menentukan pilihan bila beberapa judul cocok: "Waktu" lebih dipercaya daripada cap waktu Google Form
-_NAMES = {"time": ("waktu", "tanggal", "tgl", "date", "timestamp"), "type": ("tipe", "jenis", "type"),
+_NAMES = {"time": ("waktu", "tanggal", "tgl", "date"), "type": ("tipe", "jenis", "type"),
           "description": ("keterangan", "deskripsi", "description"), "amount": ("nilai", "nominal", "jumlah", "amount")}
+# waktu pengisian Google Form: dipakai hanya bila tidak ada kolom waktu transaksi
+_FORM_TIME = (["timestamp"], ["stempel", "waktu"], ["cap", "waktu"])
+_ORDERS = {"dmy": "hari/bulan", "mdy": "bulan/hari"}
+_FRACTION = re.compile(r"[.,]([0-9]{1,2})(?:\s*rupiah)?$", re.IGNORECASE)
+_TINY = 100
 _CLOCK = r"(?:[T\s]+([0-9]{1,2})[:.]([0-9]{2})(?:[:.]([0-9]{2}))?\s*([ap]m)?)?"
 _DATE = re.compile(r"([0-9]{1,2})[/.-]([0-9]{1,2})[/.-]([0-9]{4}|[0-9]{2})" + _CLOCK, re.IGNORECASE)
 _ISO = re.compile(r"([0-9]{4})[/-]([0-9]{1,2})[/-]([0-9]{1,2})" + _CLOCK, re.IGNORECASE)
@@ -36,6 +40,7 @@ class ImportPlan:
     ready: list[TxInput]
     bad: list[tuple[int, str]]   # nomor baris di spreadsheet, alasan
     existing: int                # baris yang sudah tercatat
+    warnings: list[str] = field(default_factory=list)   # perlu dilihat pemilik sebelum mengimpor
 
 
 def read(text: str) -> tuple[list[str], list[list[str]]]:
@@ -57,15 +62,17 @@ def guess_columns(headers: list[str]) -> dict:
     out = dict.fromkeys(FIELDS)
     for i, w in enumerate(words):
         if {"potongan", "admin"} & set(w):
-            field = "deduction_note" if {"keterangan", "ket", "catatan"} & set(w) else "deduction"
-            if out[field] is None:
-                out[field] = i
+            name = "deduction_note" if {"keterangan", "ket", "catatan"} & set(w) else "deduction"
+            if out[name] is None:
+                out[name] = i
     used = {i for i in out.values() if i is not None}
-    for field, names in _NAMES.items():
-        exact = [i for name in names for i, w in enumerate(words) if w == [name]]
-        partial = [i for name in names for i, w in enumerate(words) if name in w]
-        out[field] = next((i for i in exact + partial if i not in used), None)
-        used.add(out[field])
+    form = [i for i, w in enumerate(words) if w in _FORM_TIME]
+    for name, names in _NAMES.items():
+        exact = [i for n in names for i, w in enumerate(words) if w == [n]]
+        partial = [i for n in names for i, w in enumerate(words) if n in w]
+        found = [i for i in exact + partial if i not in form] + (form if name == "time" else [])
+        out[name] = next((i for i in found if i not in used), None)
+        used.add(out[name])
     return out
 
 
@@ -99,6 +106,36 @@ def _time(text: str, order: str) -> int:
         raise ValueError(f'Waktu tidak dikenali: "{text[:30]}"') from None
 
 
+def _amount(text: str) -> int:
+    """Pecahan ditolak, bukan dibulatkan: di sheet berbahasa Inggris 12.500 bisa terekspor sebagai 12.5."""
+    value, m = parse_amount(text), _FRACTION.search(text)
+    if m and int(m[1]):
+        raise ValueError(f'berisi pecahan: "{text[:30]}"')
+    return value
+
+
+def _order_warning(dates: list[tuple[int, str]], order: str) -> str | None:
+    """Tanda bahwa urutan tanggal yang dipilih salah atau hanya dugaan."""
+    wrong, unsure, sure = [], False, False
+    for number, text in dates:
+        m = _DATE.fullmatch(text)
+        if not m:
+            continue
+        a, b = int(m[1]), int(m[2])
+        day, month = (a, b) if order == "dmy" else (b, a)
+        if month > 12 >= day:
+            wrong.append(number)
+        sure |= day > 12 >= month
+        unsure |= a != b and max(a, b) <= 12
+    other = _ORDERS["mdy" if order == "dmy" else "dmy"]
+    if wrong:
+        return (f"{len(wrong)} tanggal hanya masuk akal bila dibaca {other}, misalnya baris {wrong[0]}. "
+                "Tanggal lain di file ini mungkin ikut terbalik; periksa sebelum mengimpor.")
+    if unsure and not sure:
+        return f"Urutan tanggal tidak bisa dipastikan dari isi file. Periksa contoh di bawah: dibaca {_ORDERS[order]}."
+    return None
+
+
 def _row(cell, order: str) -> tuple[TxInput | None, str]:
     """Satu baris menjadi transaksi, atau None beserta semua alasannya."""
     problems, tx = [], TxInput("", 0, cell("description"), 0, 0, cell("deduction_note") or None)
@@ -124,8 +161,8 @@ def _row(cell, order: str) -> tuple[TxInput | None, str]:
     tx.occurred_ts = attempt("time", lambda t: _time(t, order))
     tx.tx_type = attempt("type", tipe)
     attempt("description", str)
-    tx.amount = attempt("amount", parse_amount)
-    tx.deduction = attempt("deduction", lambda t: 0 if t == "-" else parse_amount(t), required=False)
+    tx.amount = attempt("amount", _amount)
+    tx.deduction = attempt("deduction", lambda t: 0 if t == "-" else _amount(t), required=False)
     problems = problems or ledger.validate(tx)
     return (None, "; ".join(problems)) if problems else (tx, "")
 
@@ -141,8 +178,9 @@ def _check_columns(headers: list[str], columns: dict) -> None:
         raise ValueError("Satu kolom tidak boleh dipakai untuk dua isian")
 
 
-def _key(t: TxInput | Transaction) -> tuple:
-    return (t.tx_type, t.occurred_ts, t.description, t.amount, t.deduction, t.deduction_note if t.deduction else None)
+def _key(t) -> tuple:
+    """Tanda transaksi yang sama. Potongan tidak ikut: bisa baru dicocokkan atau diubah belakangan."""
+    return (t.tx_type, t.occurred_ts, t.description, t.amount)
 
 
 def plan(s: Session, text: str, columns: dict, date_order: str) -> ImportPlan:
@@ -150,7 +188,7 @@ def plan(s: Session, text: str, columns: dict, date_order: str) -> ImportPlan:
         raise ValueError("Pilih urutan tanggal: hari/bulan atau bulan/hari")
     headers, rows = read(text)
     _check_columns(headers, columns)
-    good, bad = [], []
+    good, bad, dates, tiny = [], [], [], []
     for number, row in enumerate(rows, 2):
         if not any(c.strip() for c in row):
             continue
@@ -158,16 +196,23 @@ def plan(s: Session, text: str, columns: dict, date_order: str) -> ImportPlan:
         def cell(field: str) -> str:
             i = columns.get(field)
             return clean(row[i]) if i is not None and i < len(row) else ""
+        dates.append((number, cell("time")))
+        if any(c.strip() for c in row[len(headers):]):   # "25,000" tanpa tanda kutip terbelah menjadi dua kolom
+            bad.append((number, "Jumlah kolom lebih banyak daripada judulnya"))
+            continue
         tx, why = _row(cell, date_order)
         if tx is None:
             bad.append((number, why))
         else:
             good.append(tx)
+            if tx.amount < _TINY:
+                tiny.append((number, tx.amount))
     # dihitung per jumlah: dua kopi yang persis sama di file tetap dua transaksi
     known: Counter = Counter()
     if good:
         times = [t.occurred_ts for t in good]
-        known.update(map(_key, s.scalars(select(Transaction).where(
+        known.update(map(_key, s.execute(select(
+            Transaction.tx_type, Transaction.occurred_ts, Transaction.description, Transaction.amount).where(
             Transaction.occurred_ts >= min(times), Transaction.occurred_ts <= max(times)))))
     ready = []
     for tx in good:
@@ -175,7 +220,11 @@ def plan(s: Session, text: str, columns: dict, date_order: str) -> ImportPlan:
             known[_key(tx)] -= 1
         else:
             ready.append(tx)
-    return ImportPlan(ready, bad, len(good) - len(ready))
+    warnings = [w for w in [_order_warning(dates, date_order)] if w]
+    if tiny:
+        warnings.append(f"{len(tiny)} baris bernilai di bawah {format_rp(_TINY)}, misalnya baris {tiny[0][0]}: "
+                        f"{format_rp(tiny[0][1])}. Periksa format angka di spreadsheet.")
+    return ImportPlan(ready, bad, len(good) - len(ready), warnings)
 
 
 def commit(s: Session, p: ImportPlan, now: int) -> int:

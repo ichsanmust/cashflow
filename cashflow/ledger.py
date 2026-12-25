@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
 
 from cashflow.models import Transaction
@@ -94,13 +94,15 @@ def create(s: Session, tx: TxInput, now: int, draft_id: int | None = None,
 
 
 def create_many(s: Session, txs: Iterable[TxInput], now: int) -> None:
-    """Untuk impor: sekali kirim ke database, bukan per transaksi."""
+    """Untuk impor: dikirim sekaligus, bukan satu per satu."""
     rows = []
     for tx in txs:
-        rows.append(Transaction(created_ts=now))
-        _apply(rows[-1], tx, now)
-    s.add_all(rows)
-    s.flush()
+        t = Transaction()
+        _apply(t, tx, now)
+        rows.append(dict(tx_type=t.tx_type, occurred_ts=t.occurred_ts, description=t.description, amount=t.amount,
+                         deduction=t.deduction, deduction_note=t.deduction_note, created_ts=now, updated_ts=now))
+    if rows:
+        s.execute(insert(Transaction), rows)
 
 
 def update(s: Session, tx_id: int, tx: TxInput, now: int) -> Transaction:

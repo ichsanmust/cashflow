@@ -26,7 +26,7 @@ def test_preview_writes_nothing(client, session_factory):
     body = r.json()
     assert body["headers"] == ["Timestamp", "Tipe", "Keterangan", "Nilai"] and body["date_order"] == "dmy"
     assert {k: v for k, v in body["columns"].items() if v is not None} == COLS
-    assert (body["ready"], body["existing"], body["bad_count"], body["problem"]) == (2, 0, 1, None)
+    assert (body["ready"], body["existing"], body["bad_count"], body["problem"]) == (2, 0, 1, None) and body["warnings"] == []
     assert body["bad"] == [{"row": 4, "reason": "Waktu kosong"}] and body["totals"] == {"in": 0, "out": 50_000, "net": -50_000}
     assert body["sample"][0] == {"type": "out", "occurred_at": "2026-12-25T09:05", "description": "Kopi", "amount": 25_000,
                                  "deduction": 0, "deduction_note": None, "total": 25_000}
@@ -51,7 +51,7 @@ def test_commit_422_with_readable_detail(client, change):
     assert r.status_code == 422 and isinstance(r.json()["detail"], str)
 
 
-@pytest.mark.parametrize("raw", [b"bukan json", b"[]", b"\xff", b"{" * 100_000])
+@pytest.mark.parametrize("raw", [b"bukan json", b"[]", b"\xff", b"{" * 100_000, b'{"csv": "a,b\\ud800"}'])
 def test_malformed_body(client, raw):
     r = client.post(PREVIEW, content=raw)
     assert r.status_code == 422 and isinstance(r.json()["detail"], str)

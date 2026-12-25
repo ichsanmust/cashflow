@@ -45,6 +45,50 @@ def test_reimport_with_new_rows_adds_only_those(session):
     assert p.existing == 2 and [t.description for t in p.ready] == ["Kopi", "Jual"]
 
 
+def test_same_row_is_recognised_without_its_deduction(session):
+    """Kolom potongan baru dicocokkan belakangan, atau potongannya diubah di web: tetap transaksi yang sama."""
+    text = "a,b,c,d,e,f\n25/12/2026,Masuk,Gaji,1000000,30000,pajak\n"
+    commit(session, plan(session, text, COLS, "dmy"), NOW)
+    p = plan(session, text, FULL, "dmy")
+    assert p.ready == [] and p.existing == 1
+
+
+@pytest.mark.parametrize("raw", ["1.5", "12.5", "0.5", "25,5", "1,250.5", "Rp 12.5"])
+def test_fraction_is_not_rounded(session, raw):   # 12.500 di sheet berbahasa Inggris bisa terekspor sebagai 12.5
+    assert "pecahan" in one(session, "25/12/2026", "Masuk", "x", raw)
+    assert "pecahan" in one(session, "25/12/2026", "Masuk", "x", "50000", raw)
+
+
+@pytest.mark.parametrize("raw,want", [("25000.00", 25_000), ("1,5jt", 1_500_000), ("25.000,00", 25_000), ("25,000", 25_000)])
+def test_whole_amounts_still_read(session, raw, want):
+    assert one(session, "25/12/2026", "Masuk", "x", raw).amount == want
+
+
+def warn(session, *dates, order="dmy", amount="5000"):
+    return plan(session, "a,b,c,d\n" + "".join(f"{d},Masuk,x,{amount}\n" for d in dates), COLS, order).warnings
+
+
+def test_date_order_warnings(session):
+    assert warn(session, "25/12/2026", "03/04/2026", "2026-12-25") == []
+    w, = warn(session, "25/12/2026", "03/04/2026", "12/25/2026", "12/26/2026")
+    assert "2 tanggal" in w and "baris 4" in w and "bulan/hari" in w
+    w, = warn(session, "25/12/2026", "12/25/2026", order="mdy")
+    assert "1 tanggal" in w and "baris 2" in w and "hari/bulan" in w
+    w, = warn(session, "03/04/2026")
+    assert "tidak bisa dipastikan" in w
+    assert warn(session, "2026-12-25") == [] == warn(session, "05/05/2026")
+
+
+def test_tiny_amounts_warn(session):
+    w, = warn(session, "25/12/2026", "26/12/2026", amount="25")
+    assert "2 baris" in w and "Rp 25" in w and "baris 2" in w
+
+
+def test_extra_cells_make_the_row_bad(session):
+    p = plan(session, "a,b,c,d\n25/12/2026,Keluar,x,25,000\n25/12/2026,Keluar,x,5000,,\n", COLS, "dmy")
+    assert len(p.ready) == 1 and p.bad[0][0] == 2 and "kolom" in p.bad[0][1]
+
+
 def test_commit_is_all_or_nothing(session):
     p = plan(session, CSV, COLS, "dmy")
     p.ready[1].amount = 0
@@ -104,6 +148,10 @@ def test_guess_columns():
         time=0, type=1, description=2, amount=3, deduction=4, deduction_note=5)
     assert guess_columns(["Stempel waktu", "Waktu", "Tipe (Pemasukan / Pengeluaran)", "nilai (Rp)", "KETERANGAN"]) == dict(
         time=1, type=2, description=4, amount=3, deduction=None, deduction_note=None)
+    for form_time in ("Timestamp", "Stempel waktu", "Cap waktu"):
+        for real in ("Tanggal Transaksi", "Waktu transaksi", "Tanggal"):
+            assert guess_columns([form_time, real])["time"] == 1
+        assert guess_columns([form_time, "x"])["time"] == 0
     assert set(guess_columns(["a", "b"]).values()) == {None}
 
 
