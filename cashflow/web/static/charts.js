@@ -57,9 +57,27 @@ function bars(root, points, x, y, base, band) {
   });
 }
 
+/** Garis melengkung lewat semua titik. Lengkungnya tidak pernah melebihi nilai kedua titik di ujungnya. */
+function curve(xs, ys) {
+  const last = xs.length - 1;
+  const slope = ys.slice(1).map((v, i) => (v - ys[i]) / (xs[i + 1] - xs[i]));
+  // mendatar di puncak dan lembah; selain itu rata-rata harmonik kemiringan kiri dan kanannya
+  const lean = ys.map((_, i) => {
+    if (i === 0 || i === last) return slope[i ? last - 1 : 0] ?? 0;
+    const [a, b] = [slope[i - 1], slope[i]];
+    return a * b > 0 ? (2 * a * b) / (a + b) : 0;
+  });
+  let d = `M${xs[0]},${ys[0]}`;
+  for (let i = 0; i < last; i++) {
+    const third = (xs[i + 1] - xs[i]) / 3;
+    d += `C${xs[i] + third},${ys[i] + lean[i] * third} ${xs[i + 1] - third},${ys[i + 1] - lean[i + 1] * third} ${xs[i + 1]},${ys[i + 1]}`;
+  }
+  return d;
+}
+
 function lines(root, points, x, y, shown) {
   for (const cls of shown) {
-    root.append(svg("path", { class: `line ${cls}`, d: points.map((p, i) => `${i ? "L" : "M"}${x(i)},${y(p[cls])}`).join("") }));
+    root.append(svg("path", { class: `line ${cls}`, d: curve(points.map((_, i) => x(i)), points.map((p) => y(p[cls]))) }));
     for (const [i, p] of points.entries()) {
       // bentuk titiknya beda, supaya garisnya terbaca tanpa mengandalkan warna
       const cx = x(i), cy = y(p[cls]);
