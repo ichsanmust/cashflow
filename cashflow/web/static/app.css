@@ -555,6 +555,11 @@ body.modal-open { overflow: hidden; }
   border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
   animation: spin 700ms linear infinite;
 }
+.spinner {
+  width: 16px; height: 16px; flex: none; border-radius: 50%;
+  border: 2px solid var(--line-strong); border-top-color: var(--accent);
+  animation: spin 700ms linear infinite;
+}
 .table-loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 28px 18px; color: var(--text-soft); font-size: var(--fs-sm); }
 
 /* ---- chart, ubin angka, dan tabel blok (disalin dari BTI) ---- */
@@ -595,6 +600,7 @@ body.modal-open { overflow: hidden; }
 .now { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; }
 .now-main, .now-card { display: flex; flex-direction: column; min-width: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
 .now-main { background: linear-gradient(135deg, rgba(29, 155, 240, 0.16), transparent 65%), var(--card); border-color: rgba(29, 155, 240, 0.35); }
+.now > .table-loading { grid-column: 1 / -1; min-height: 120px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
 .now-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .now-head h2 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
 .now-day { padding: 3px 10px; border-radius: 999px; background: var(--surface-hover); color: var(--text-soft); font-size: var(--fs-xs); white-space: nowrap; }
@@ -635,6 +641,7 @@ body.modal-open { overflow: hidden; }
 .leg-sw.in, .tip-key.in { background: var(--up); }
 .leg-sw.out, .tip-key.out { background: var(--down); }
 #chart { min-height: 220px; }
+#chart > .table-loading { min-height: 220px; }
 #chart svg { display: block; -webkit-tap-highlight-color: transparent; }
 #chart .grid { stroke: var(--line); stroke-width: 1; }
 #chart .axis { fill: var(--muted); font-size: 11px; }
@@ -654,6 +661,8 @@ body.modal-open { overflow: hidden; }
 .month-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 18px 12px; }
 .month-nav .pill { min-width: 44px; min-height: 40px; font-size: 18px; }
 .month-nav .pill:disabled { opacity: .45; cursor: default; }
+.type-filter { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 12px; }
+@media (max-width: 767px) { .type-filter { gap: 6px; } .type-filter .pill { flex: 1 1 auto; padding: 0 6px; white-space: nowrap; } }
 .tx-table .desc { overflow-wrap: anywhere; min-width: 0; }
 .tx-table .desc .info { margin-left: 8px; vertical-align: -3px; }
 .tx-table .sub { display: block; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }

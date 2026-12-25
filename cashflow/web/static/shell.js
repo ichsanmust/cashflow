@@ -202,6 +202,10 @@ export const errorText = (e) => (e instanceof ApiError ? e.message : "Tidak bisa
 /** Sekarang menurut WIB, "YYYY-MM-DDTHH:MM", apa pun zona waktu perangkatnya. */
 export const wibNow = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 16);
 
+/** Lingkaran berputar dengan teks, selama tabel atau chart menunggu data. */
+export const loading = (text = "Memuat…") => el("div", { class: "table-loading" },
+  el("span", { class: "spinner", "aria-hidden": "true" }), el("span", { text }));
+
 /** Isi `box` dengan pesan gagal muat dan tombol coba lagi. */
 export function loadError(box, e, retry) {
   box.replaceChildren(el("div", { class: "load-error", role: "alert" },

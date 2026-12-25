@@ -56,3 +56,17 @@ def test_settings_page_checks_the_same_size_limit_as_the_server():
     js = (STATIC / "settings.js").read_text()
     found = re.search(r"const MAX_IMPORT = ([\d *]+);", js)
     assert found and eval(found[1]) == import_api.MAX_BODY
+
+
+@pytest.mark.parametrize("url, boxes", [("/", ("now", "totals", "chart", "months")), ("/transactions", ("list",)),
+                                        ("/settings", ("ai-list", "ai-active"))])
+def test_tables_and_charts_start_with_a_loader(client, url, boxes):
+    text = client.get(url).text
+    for name in boxes:
+        assert re.search(rf'id="{name}"[^>]*><div class="table-loading"><span class="spinner"', text), name
+    assert re.search(r"^\.spinner \{[^}]*animation: spin", (STATIC / "app.css").read_text(), flags=re.M)
+
+
+def test_transactions_can_be_filtered_by_type(client):
+    text = client.get("/transactions?month=2026-12&type=in").text
+    assert re.findall(r'data-type="(\w*)">(\w+)<', text) == [("", "Semua"), ("in", "Pemasukan"), ("out", "Pengeluaran")]

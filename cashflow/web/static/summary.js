@@ -1,6 +1,6 @@
 // Resume: total setahun, chart batang Masuk vs Keluar per bulan, dan tabel bulan yang punya data.
 import { amountText, formatRp, shortRp } from "/static/money.js";
-import { api, el, initShell, live, loadError, MONTHS, wibNow } from "/static/shell.js";
+import { api, el, initShell, live, loadError, loading, MONTHS, wibNow } from "/static/shell.js";
 
 const $ = (id) => document.getElementById(id);
 const thisYear = Number(wibNow().slice(0, 4));
@@ -197,8 +197,17 @@ async function load() {
   // angka tahun sebelumnya tidak boleh tampil di bawah tahun yang baru dipilih
   view.data = null;
   hideTip();
-  $("chart-sec").hidden = $("months-sec").hidden = $("ai-sec").hidden = true;
-  $("totals").replaceChildren(el("div", { class: "empty", text: "Memuat…" }));
+  $("ai-sec").hidden = true;
+  $("chart-sec").hidden = $("months-sec").hidden = false;
+  $("totals").replaceChildren(loading());
+  $("chart").replaceChildren(loading("Memuat chart…"));
+  $("months").replaceChildren(loading());
+  // kartu bulan berjalan tidak ikut tahun yang dipilih, jadi yang sudah tampil dibiarkan
+  const noCard = !$("now").querySelector(".now-main");
+  if (noCard) {
+    $("now").replaceChildren(loading());
+    $("now").hidden = false;
+  }
   try {
     const data = await api(`/api/summary?year=${view.year}`);
     if (token !== view.token) return;
@@ -207,6 +216,8 @@ async function load() {
   } catch (e) {
     if (token !== view.token) return;
     if (!$("year").options.length) $("year").append(el("option", { value: String(view.year), text: String(view.year) }));
+    $("chart-sec").hidden = $("months-sec").hidden = true;
+    if (noCard) $("now").hidden = true;
     loadError($("totals"), e, load);
   }
 }
