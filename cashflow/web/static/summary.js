@@ -1,5 +1,6 @@
 // Resume: total setahun, chart batang Masuk vs Keluar per bulan, dan tabel bulan yang punya data.
-import { amountText, formatRp, shortRp } from "/static/money.js";
+import { amountText } from "/static/money.js";
+import { isHidden, onPrivacy, percent, rp, rpShort, signClass } from "/static/privacy.js";
 import { api, el, initShell, live, loadError, loading, MONTHS, wibNow } from "/static/shell.js";
 
 const $ = (id) => document.getElementById(id);
@@ -38,7 +39,7 @@ function showTip(m, hit, center) {
   hit.classList.add("on");
   const tip = $("tip");
   const row = (cls, label, value) => el("div", { class: "tip-row" },
-    el("span", { class: `tip-key ${cls}` }), el("span", { class: "tip-main num", text: formatRp(value) }),
+    el("span", { class: `tip-key ${cls}` }), el("span", { class: "tip-main num", text: rp(value) }),
     el("span", { class: "tip-time", text: label }));
   tip.replaceChildren(
     el("div", { class: "tip-head" }, el("span", { class: "tip-who", text: `${MONTHS[m.month - 1]} ${view.data.year}` })),
@@ -69,14 +70,14 @@ function renderChart() {
   for (let i = 0; i <= 4; i++) {
     const v = (max / 4) * i;
     const label = svg("text", { x: left - 6, y: y(v) + 4, class: "axis", "text-anchor": "end" });
-    label.textContent = shortRp(v).replace(",0 ", " ");
+    label.textContent = rpShort(v).replace(",0 ", " ");
     root.append(svg("line", { x1: left, x2: width - right, y1: y(v), y2: y(v), class: "grid" }), label);
   }
   months.forEach((m, i) => {
     const center = left + band * (i + 0.5);
     const hit = svg("rect", { x: left + band * i, y: top, width: band, height: base - top, class: "bar-hit",
       tabindex: "0", role: "img",
-      "aria-label": `${MONTHS[i]}: masuk ${formatRp(m.in)}, keluar ${formatRp(m.out)}, sisa ${formatRp(m.net)}` });
+      "aria-label": `${MONTHS[i]}: masuk ${rp(m.in)}, keluar ${rp(m.out)}, sisa ${rp(m.net)}` });
     for (const ev of ["pointerenter", "pointerdown", "focus"]) hit.addEventListener(ev, () => showTip(m, hit, center));
     // di layar sentuh "leave" menyusul begitu jari diangkat, jadi nilainya dibiarkan tampil
     hit.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse") hideTip(); });
@@ -95,25 +96,24 @@ function renderChart() {
 // ---- angka --------------------------------------------------------------------------------
 function tile(label, value, cls) {
   return el("div", { class: "cyc-tile" }, el("span", { class: "cyc-tile-lbl", text: label }),
-    el("span", { class: `cyc-tile-main num ${cls}`, text: shortRp(value) }));
+    el("span", { class: `cyc-tile-main num ${cls}`, text: rpShort(value) }));
 }
-
-const sign = (n) => (n < 0 ? "down" : n > 0 ? "up" : "");
 
 function monthRow(year, m) {
   const href = `/transactions?month=${year}-${String(m.month).padStart(2, "0")}`;
   const name = MONTHS[m.month - 1];
   return el("tr", { class: "pick", onclick: (ev) => { if (!ev.target.closest("a")) location.assign(href); } },
     el("td", {}, el("a", { href, text: name })),
-    el("td", { class: "r num", text: shortRp(m.in) }),
-    el("td", { class: "r num", text: shortRp(m.out) }),
-    el("td", { class: `r num ${sign(m.net)}`, text: shortRp(m.net) }),
+    el("td", { class: "r num", text: rpShort(m.in) }),
+    el("td", { class: "r num", text: rpShort(m.out) }),
+    el("td", { class: `r num ${signClass(m.net)}`, text: rpShort(m.net) }),
     el("td", { class: "r muted go", text: "›", "aria-hidden": "true" }));
 }
 
 /** "12% lebih banyak dari bulan lalu"; pembandingnya bulan lalu sampai tanggal yang sama. */
 function versus(value, before) {
   if (!before) return "";
+  if (isHidden()) return `${percent()} dari bulan lalu`;
   const pct = Math.round((Math.abs(value - before) / before) * 100);
   if (!pct) return "Sama dengan bulan lalu";
   return pct > 999 ? "Jauh di atas bulan lalu" : `${value > before ? "▲" : "▼"} ${pct}% dari bulan lalu`;
@@ -124,18 +124,18 @@ function renderNow(c) {
   const name = `${MONTHS[Number(c.month.slice(5)) - 1]} ${c.month.slice(0, 4)}`;
   const used = c.in ? Math.round((c.out / c.in) * 100) : null;
   const card = (cls, label, value, note) => el("div", { class: `now-card ${cls}` },
-    el("span", { class: "now-lbl", text: label }), el("span", { class: "now-val num", text: formatRp(value) }),
+    el("span", { class: "now-lbl", text: label }), el("span", { class: "now-val num", text: rp(value) }),
     note && el("span", { class: "now-note", text: note }));
   const bar = el("i");
-  bar.style.width = `${Math.min(100, used ?? 0)}%`;
+  bar.style.width = `${isHidden() ? 0 : Math.min(100, used ?? 0)}%`;
   $("now").replaceChildren(
     el("div", { class: "now-main" },
       el("div", { class: "now-head" }, el("h2", { text: name }), el("span", { class: "now-day", text: `Hari ${c.day} dari ${c.days}` })),
       el("span", { class: "now-lbl", text: "Sisa bulan ini" }),
-      el("span", { class: `now-net num ${sign(c.net)}`, text: formatRp(c.net) }),
-      used !== null && el("div", { class: `now-bar ${used > 100 ? "over" : ""}`, "aria-hidden": "true" }, bar),
+      el("span", { class: `now-net num ${signClass(c.net)}`, text: rp(c.net) }),
+      used !== null && el("div", { class: `now-bar ${used > 100 && !isHidden() ? "over" : ""}`, "aria-hidden": "true" }, bar),
       el("div", { class: "now-foot" },
-        el("span", { text: !c.count ? "Belum ada transaksi bulan ini" : used === null ? "Belum ada pemasukan" : `${amountText(used)}% pemasukan terpakai` }),
+        el("span", { text: !c.count ? "Belum ada transaksi bulan ini" : used === null ? "Belum ada pemasukan" : `${percent(amountText(used))} pemasukan terpakai` }),
         el("a", { class: "link", href: `/transactions?month=${c.month}`, text: c.count ? `${amountText(c.count)} transaksi ›` : "Tambah ›" }))),
     card("in", "Masuk", c.in, versus(c.in, c.prev.in)),
     card("out", "Keluar", c.out, versus(c.out, c.prev.out)));
@@ -166,7 +166,7 @@ function render() {
   $("year").value = String(d.year);
   const rows = d.months.filter((m) => m.count > 0).reverse();
   const tiles = el("div", { class: "cyc-tiles sum-tiles" }, tile("Masuk", d.totals.in, ""),
-    tile("Keluar", d.totals.out, ""), tile("Sisa", d.totals.net, sign(d.totals.net)));
+    tile("Keluar", d.totals.out, ""), tile("Sisa", d.totals.net, signClass(d.totals.net)));
   $("totals").replaceChildren(tiles, rows.length ? "" : el("div", { class: "empty" },
     `Belum ada transaksi di ${d.year}. `, el("a", { class: "link", href: "/transactions", text: "Tambah transaksi" })));
   $("chart-sec").hidden = $("months-sec").hidden = !rows.length;
@@ -234,6 +234,7 @@ new ResizeObserver(([entry]) => {
   if (w && w !== lastWidth) { lastWidth = w; renderChart(); }
 }).observe($("chart"));
 
+onPrivacy(() => { if (view.data) render(); });
 live("transactions", () => refresh());
 live("sync", () => refresh());
 initShell();

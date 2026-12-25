@@ -27,7 +27,7 @@ def test_pages_need_login(anon_client, url):
     assert r.status_code == 303 and r.headers["location"] == "/login"
 
 
-@pytest.mark.parametrize("name", ["summary.js", "transactions.js", "money.js", "settings.js", "info.js"])
+@pytest.mark.parametrize("name", ["summary.js", "transactions.js", "money.js", "settings.js", "info.js", "privacy.js"])
 def test_scripts_never_use_inner_html(name):
     assert "innerHTML" not in (STATIC / name).read_text()
 
@@ -70,3 +70,11 @@ def test_tables_and_charts_start_with_a_loader(client, url, boxes):
 def test_transactions_can_be_filtered_by_type(client):
     text = client.get("/transactions?month=2026-12&type=in").text
     assert re.findall(r'data-type="(\w*)">(\w+)<', text) == [("", "Semua"), ("in", "Pemasukan"), ("out", "Pengeluaran")]
+
+
+@pytest.mark.parametrize("name", ["summary.js", "transactions.js", "settings.js"])
+def test_shown_amounts_can_be_hidden(name):
+    """Angka uang di halaman lewat privacy.js. formatRp langsung hanya untuk isian form dan batas nominal."""
+    lines = [line for line in (STATIC / name).read_text().splitlines() if re.search(r"\b(formatRp|shortRp)\(", line)]
+    allowed = ("printed", "formatRp(count)", "MAX_AMOUNT")
+    assert [line for line in lines if not any(a in line for a in allowed)] == []
