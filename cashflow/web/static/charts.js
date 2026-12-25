@@ -1,4 +1,4 @@
-// Chart Masuk dan Keluar: batang (per bulan) atau garis (per tahun), dengan nilai yang muncul saat disentuh.
+// Chart batang (Masuk dan Keluar per bulan) atau garis (ditambah Sisa, per tahun), dengan nilai yang muncul saat disentuh.
 import { rp, rpShort } from "/static/privacy.js";
 import { el } from "/static/shell.js";
 
@@ -15,11 +15,15 @@ function barPath(x, base, w, h) {
   return `M${x},${base}v${r - h}q0,${-r} ${r},${-r}h${w - 2 * r}q${r},0 ${r},${r}v${h - r}z`;
 }
 
-/** Batas atas sumbu: kelipatan bulat (1, 2, 2.5, 5) dibagi empat garis. */
-function niceMax(max) {
-  const raw = max / 4;
+/** Garis sumbu dari bawah ke atas, berjarak bulat (1, 2, 2.5, 5) dan selalu memuat nol. Sisa bisa minus. */
+function ticks(values) {
+  const low = Math.min(0, ...values), high = Math.max(0, ...values);
+  const raw = Math.max(4, high - low) / 4;
   const pow = 10 ** Math.floor(Math.log10(raw));
-  return 4 * pow * [1, 2, 2.5, 5, 10].find((m) => m * pow >= raw);
+  const step = pow * [1, 2, 2.5, 5, 10].find((m) => m * pow >= raw);
+  const first = Math.floor(low / step);
+  const last = low < 0 ? Math.ceil(high / step) : 4;
+  return Array.from({ length: last - first + 1 }, (_, i) => (first + i) * step);
 }
 
 export function hideTips() {
@@ -27,7 +31,7 @@ export function hideTips() {
   for (const hit of document.querySelectorAll(".bar-hit.on")) hit.classList.remove("on");
 }
 
-function showTip(host, p, hit, center) {
+function showTip(host, p, hit, center, type) {
   hideTips();
   hit.classList.add("on");
   const tip = host.parentElement.querySelector(".chart-tip");
@@ -35,7 +39,7 @@ function showTip(host, p, hit, center) {
     el("span", { class: `tip-key ${cls}` }), el("span", { class: "tip-main num", text: rp(value) }),
     el("span", { class: "tip-time", text: label }));
   tip.replaceChildren(el("div", { class: "tip-head" }, el("span", { class: "tip-who", text: p.title })),
-    row("in", "Masuk", p.in), row("out", "Keluar", p.out), row("", "Sisa", p.net));
+    row("in", "Masuk", p.in), row("out", "Keluar", p.out), row(type === "line" ? "net" : "", "Sisa", p.net));
   tip.hidden = false;
   const width = host.clientWidth;
   // di samping titik yang dipilih supaya tidak tertutup
@@ -58,8 +62,10 @@ function lines(root, points, x, y, shown) {
     root.append(svg("path", { class: `line ${cls}`, d: points.map((p, i) => `${i ? "L" : "M"}${x(i)},${y(p[cls])}`).join("") }));
     for (const [i, p] of points.entries()) {
       // bentuk titiknya beda, supaya garisnya terbaca tanpa mengandalkan warna
-      root.append(cls === "in" ? svg("circle", { class: `dot ${cls}`, cx: x(i), cy: y(p[cls]), r: 4 })
-        : svg("rect", { class: `dot ${cls}`, x: x(i) - 3.5, y: y(p[cls]) - 3.5, width: 7, height: 7 }));
+      const cx = x(i), cy = y(p[cls]);
+      root.append(cls === "in" ? svg("circle", { class: `dot ${cls}`, cx, cy, r: 4 })
+        : cls === "out" ? svg("rect", { class: `dot ${cls}`, x: cx - 3.5, y: cy - 3.5, width: 7, height: 7 })
+          : svg("path", { class: `dot ${cls}`, d: `M${cx},${cy - 5}l5,5l-5,5l-5,-5z` }));
     }
   }
 }
@@ -73,22 +79,22 @@ export function drawChart(host, { type, label, points, shown = ["in", "out"] }) 
   const left = 52, right = 8, top = 12, bottom = 24;
   const base = height - bottom;
   const scale = shown.length ? shown : ["in", "out"];   // semua garis dimatikan: sumbunya tetap
-  const max = niceMax(Math.max(4, ...points.flatMap((p) => scale.map((cls) => p[cls]))));
+  const marks = ticks(points.flatMap((p) => scale.map((cls) => p[cls])));
+  const min = marks[0], max = marks[marks.length - 1];
   const band = (width - left - right) / points.length;
   const x = (i) => left + band * (i + 0.5);
-  const y = (v) => base - (v / max) * (base - top);
+  const y = (v) => base - ((v - min) / (max - min)) * (base - top);
   const root = svg("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "group", "aria-label": label });
-  for (let i = 0; i <= 4; i++) {
-    const v = (max / 4) * i;
+  for (const v of marks) {
     const text = svg("text", { x: left - 6, y: y(v) + 4, class: "axis", "text-anchor": "end" });
     text.textContent = rpShort(v).replace(",0 ", " ");
-    root.append(svg("line", { x1: left, x2: width - right, y1: y(v), y2: y(v), class: "grid" }), text);
+    root.append(svg("line", { x1: left, x2: width - right, y1: y(v), y2: y(v), class: v === 0 && min < 0 ? "grid zero" : "grid" }), text);
   }
   const step = Math.ceil(32 / band);   // nama dilewati bila terlalu rapat; yang terakhir selalu ada
   points.forEach((p, i) => {
     const hit = svg("rect", { x: left + band * i, y: top, width: band, height: base - top, class: "bar-hit", tabindex: "0", role: "img",
       "aria-label": `${p.title}: masuk ${rp(p.in)}, keluar ${rp(p.out)}, sisa ${rp(p.net)}` });
-    for (const ev of ["pointerenter", "pointerdown", "focus"]) hit.addEventListener(ev, () => showTip(host, p, hit, x(i)));
+    for (const ev of ["pointerenter", "pointerdown", "focus"]) hit.addEventListener(ev, () => showTip(host, p, hit, x(i), type));
     // di layar sentuh "leave" menyusul begitu jari diangkat, jadi nilainya dibiarkan tampil
     hit.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse") hideTips(); });
     hit.addEventListener("blur", hideTips);
