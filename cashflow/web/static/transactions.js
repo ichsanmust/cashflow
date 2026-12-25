@@ -1,6 +1,6 @@
 // Transaksi: daftar satu bulan, form tambah/ubah, dan hapus dengan konfirmasi.
-import { amountText, formatRp, groupInput, parseAmount, total } from "/static/money.js";
-import { api, busy, el, errorText, initShell, loadError, MONTHS, wibNow } from "/static/shell.js";
+import { amountText, formatRp, groupInput, MAX_AMOUNT, parseAmount, tooLarge, total } from "/static/money.js";
+import { api, ApiError, busy, el, errorText, initShell, loadError, MONTHS, wibNow } from "/static/shell.js";
 
 const $ = (id) => document.getElementById(id);
 const asked = new URLSearchParams(location.search).get("month");
@@ -17,6 +17,32 @@ function shift(ym, step) {
 const when = (at) => `${Number(at.slice(8, 10))} ${MONTHS[Number(at.slice(5, 7)) - 1].slice(0, 3)}, ${at.slice(11)}`;
 
 const sign = (n) => (n < 0 ? "down" : n > 0 ? "up" : "");
+
+const SAVE_TIMEOUT_MS = 20000;
+const GONE = "Transaksi itu sudah tidak ada. Daftar dimuat ulang.";
+
+/** Permintaan yang mengubah data, dengan batas waktu supaya dialog tidak terkunci selamanya. */
+function send(path, opts) {
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("timeout")), SAVE_TIMEOUT_MS);
+  });
+  return Promise.race([api(path, opts), late]).finally(() => clearTimeout(timer));
+}
+
+/** Tanpa jawaban yang jelas (putus, terlambat, galat server) perubahannya mungkin sudah tersimpan. */
+const unsure = (e) => !(e instanceof ApiError) || e.status >= 500;
+
+function notify(text) {
+  $("notice").textContent = text;
+  $("notice").hidden = !text;
+}
+
+function gone(box) {
+  box.close();
+  notify(GONE);
+  load();
+}
 
 // ---- daftar -------------------------------------------------------------------------------
 function tile(label, value, cls) {
@@ -73,6 +99,7 @@ async function load() {
 }
 
 function go(month) {
+  notify("");
   view.month = month;
   history.replaceState(null, "", `/transactions?month=${month}`);
   load();
@@ -80,6 +107,7 @@ function go(month) {
 
 // ---- dialog -------------------------------------------------------------------------------
 function openDialog(cls, label, content) {
+  notify("");
   const box = el("dialog", { class: `modal ${cls}`, "aria-label": label }, content);
   // jangan ditutup (Esc) selagi menunggu server
   box.addEventListener("cancel", (ev) => { if (box.querySelector(".is-busy")) ev.preventDefault(); });
@@ -100,7 +128,8 @@ function openForm(item) {
   let type = item ? item.type : "out";
   const at = field("f-at", "Waktu (WIB)", { type: "datetime-local", min: "2000-01-01T00:00", max: "2099-12-31T23:59" });
   const desc = field("f-desc", "Keterangan", { type: "text", maxlength: "255" });
-  const money = { type: "text", inputmode: "numeric", maxlength: "15" };
+  // tanpa maxlength: tempelan yang kepanjangan tidak boleh terpotong menjadi angka lain yang sah
+  const money = { type: "text", inputmode: "numeric" };
   const amount = field("f-amount", "Nilai (Rp)", { ...money, placeholder: "mis. 25.000" });
   const deduction = field("f-deduction", "", { ...money, placeholder: "0" });
   const note = field("f-note", "", { type: "text", maxlength: "255" });
@@ -109,6 +138,8 @@ function openForm(item) {
   amount.input.value = item ? amountText(item.amount) : "";
   deduction.input.value = item && item.deduction ? amountText(item.deduction) : "";
   note.input.value = (item && item.deduction_note) || "";
+  const noteHint = el("span", { class: "hint" });
+  note.node.append(noteHint);
 
   const sum = el("output", { class: "v num", for: "f-amount f-deduction" });
   const err = el("p", { class: "error", role: "alert" });
@@ -126,10 +157,18 @@ function openForm(item) {
     deduction.label.textContent = type === "in" ? "Potongan (Rp)" : "Admin / tambahan (Rp)";
     note.label.textContent = type === "in" ? "Keterangan potongan (opsional)" : "Keterangan tambahan (opsional)";
     const a = parseAmount(amount.input.value), d = deducted();
+    // catatan tanpa potongan tidak disimpan, jadi kotaknya baru aktif setelah ada potongan
+    note.input.disabled = !(d > 0);
+    noteHint.textContent = d > 0 ? "" : `Isi ${type === "in" ? "potongan" : "admin / tambahan"} dulu.`;
     sum.textContent = a === null || d === null ? "—" : formatRp(total(type, a, d));
   }
   for (const f of [amount, deduction]) {
-    f.input.addEventListener("input", (ev) => { groupInput(f.input, ev); refresh(); });
+    let before = f.input.value;
+    f.input.addEventListener("input", (ev) => {
+      groupInput(f.input, ev, before);
+      before = f.input.value;
+      refresh();
+    });
   }
 
   const save = el("button", { class: "btn primary", type: "submit", text: "Simpan" });
@@ -138,15 +177,17 @@ function openForm(item) {
     ev.preventDefault();
     const a = parseAmount(amount.input.value), d = deducted();
     if (a === null || d === null) {
-      err.textContent = `${a === null ? "Nilai" : deduction.label.textContent.replace(" (Rp)", "")} ` +
-        "tidak dikenali. Contoh: 25000 atau 25.000";
+      const name = a === null ? "Nilai" : deduction.label.textContent.replace(" (Rp)", "");
+      err.textContent = tooLarge((a === null ? amount : deduction).input.value)
+        ? `${name} maksimal ${formatRp(MAX_AMOUNT)}`
+        : `${name} tidak dikenali. Contoh: 25000 atau 25.000`;
       return;
     }
     err.textContent = "";
     busy(save, "Menyimpan…", async () => {
       cancel.disabled = true;
       try {
-        const saved = await api(item ? `/api/transactions/${item.id}` : "/api/transactions", {
+        const saved = await send(item ? `/api/transactions/${item.id}` : "/api/transactions", {
           method: item ? "PUT" : "POST",
           body: { type, occurred_at: at.input.value.slice(0, 16), description: desc.input.value, amount: a,
                   deduction: d, deduction_note: note.input.value },
@@ -154,7 +195,14 @@ function openForm(item) {
         box.close();
         go(saved.occurred_at.slice(0, 7));   // tampilkan bulan tempat transaksinya berada
       } catch (e) {
-        err.textContent = errorText(e);
+        if (e.status === 404) return gone(box);
+        if (!unsure(e)) {
+          err.textContent = errorText(e);
+          return;
+        }
+        err.textContent = "Koneksi terputus atau server tidak menjawab. Transaksi mungkin sudah tersimpan: " +
+          "periksa daftar dulu sebelum mencoba lagi.";
+        load();
       } finally {
         cancel.disabled = false;
       }
@@ -181,12 +229,15 @@ function confirmDelete(item) {
     busy(remove, "Menghapus…", async () => {
       cancel.disabled = true;
       try {
-        await api(`/api/transactions/${item.id}`, { method: "DELETE" });
+        await send(`/api/transactions/${item.id}`, { method: "DELETE" });
         box.close();
         load();
       } catch (e) {
-        err.textContent = errorText(e);
-        if (e.status === 404) load();   // sudah terhapus dari tempat lain
+        if (e.status === 404) return gone(box);
+        err.textContent = unsure(e)
+          ? "Koneksi terputus atau server tidak menjawab. Periksa daftar dulu sebelum mencoba lagi."
+          : errorText(e);
+        if (unsure(e)) load();
       } finally {
         cancel.disabled = false;
       }

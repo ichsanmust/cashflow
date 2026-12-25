@@ -22,14 +22,15 @@ def test_create_and_list(client):
     assert client.get("/api/transactions?month=2026-11").json()["items"] == []
 
 
-def test_defaults(client):
+def test_defaults(client, monkeypatch):
+    monkeypatch.setattr("cashflow.web.ledger_api._now", lambda: NOW)
     r = client.post("/api/transactions", json={"type": "in", "occurred_at": "2026-12-01T00:00",
                                                "description": " Gaji ", "amount": 5})
     assert r.status_code == 201
     assert (r.json()["description"], r.json()["deduction"], r.json()["deduction_note"]) == ("Gaji", 0, None)
     # tanpa parameter: bulan dan tahun berjalan menurut WIB
-    assert client.get("/api/transactions").json()["month"].count("-") == 1
-    assert client.get("/api/summary").json()["year"] >= 2026
+    assert client.get("/api/transactions").json()["month"] == "2026-12"
+    assert client.get("/api/summary").json()["year"] == 2026
 
 
 def test_requires_login_and_origin(anon_client, client):

@@ -26,26 +26,39 @@ export function shortRp(n) {
   return `${sign}${text} ${unit}`;
 }
 
+// bilangan polos, atau ribuan yang dikelompokkan dengan benar
+const WRITTEN = /^(\d+|\d{1,3}(\.\d{3})+)$/;
+
 /** "25000" atau "25.000" -> 25000; selain itu null. */
 export function parseAmount(text) {
   const t = text.trim();
-  if (!/^(\d+|\d{1,3}(\.\d{3})+)$/.test(t)) return null;
+  if (!WRITTEN.test(t)) return null;
   const n = Number(t.replace(/\./g, ""));
   return n <= MAX_AMOUNT ? n : null;
 }
 
-/** Mengelompokkan isian saat diketik tanpa memindahkan kursor. Teks tempelan yang bukan nominal
- *  (mis. "25,5") dibiarkan apa adanya supaya ditolak, bukan diam-diam menjadi angka lain. */
-export function groupInput(input, ev) {
+/** Nominal yang tertulis benar tetapi melewati batas. */
+export const tooLarge = (text) => WRITTEN.test(text.trim()) && parseAmount(text) === null;
+
+/** Mengelompokkan isian saat diketik tanpa memindahkan kursor. `before` = isi sebelum suntingan ini.
+ *  Titik hanya boleh disusun ulang kalau isi sebelumnya sudah nominal yang benar dan yang dimasukkan
+ *  tidak membawa titik/koma; kalau tidak, "1.5" akan diam-diam menjadi 15. */
+export function groupInput(input, ev, before) {
   const v = input.value;
-  if (!/^[\d.]*$/.test(v)) return;
-  if (ev.inputType === "insertFromPaste" && parseAmount(v) === null) return;
-  const before = v.slice(0, input.selectionStart).replace(/\./g, "").length;
+  const type = ev.inputType || "";
+  if (type.startsWith("insert")) {
+    const data = ev.data ?? ev.dataTransfer?.getData("text/plain");
+    if (!data || /[.,]/.test(data)) return;
+  } else if (!type.startsWith("delete")) {
+    return;   // urungkan/ulangi dan isian otomatis dibiarkan apa adanya
+  }
+  if ((before !== "" && !WRITTEN.test(before)) || !/^[\d.]*$/.test(v)) return;
+  const kept = v.slice(0, input.selectionStart).replace(/\./g, "").length;
   const next = dots(v.replace(/\./g, ""));
   if (next === v) return;
   input.value = next;
   let pos = 0;
-  for (let seen = 0; seen < before; pos++) if (next[pos] !== ".") seen++;
+  for (let seen = 0; seen < kept; pos++) if (next[pos] !== ".") seen++;
   input.setSelectionRange(pos, pos);
 }
 

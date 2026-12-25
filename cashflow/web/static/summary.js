@@ -131,6 +131,11 @@ function render() {
 
 async function load() {
   const token = ++view.token;
+  // angka tahun sebelumnya tidak boleh tampil di bawah tahun yang baru dipilih
+  view.data = null;
+  hideTip();
+  $("chart-sec").hidden = $("months-sec").hidden = true;
+  $("totals").replaceChildren(el("div", { class: "empty", text: "Memuat…" }));
   try {
     const data = await api(`/api/summary?year=${view.year}`);
     if (token !== view.token) return;
@@ -138,8 +143,6 @@ async function load() {
     render();
   } catch (e) {
     if (token !== view.token) return;
-    view.data = null;
-    $("chart-sec").hidden = $("months-sec").hidden = true;
     if (!$("year").options.length) $("year").append(el("option", { value: String(view.year), text: String(view.year) }));
     loadError($("totals"), e, load);
   }
