@@ -93,6 +93,16 @@ def create(s: Session, tx: TxInput, now: int, draft_id: int | None = None,
     return t
 
 
+def create_many(s: Session, txs: Iterable[TxInput], now: int) -> None:
+    """Untuk impor: sekali kirim ke database, bukan per transaksi."""
+    rows = []
+    for tx in txs:
+        rows.append(Transaction(created_ts=now))
+        _apply(rows[-1], tx, now)
+    s.add_all(rows)
+    s.flush()
+
+
 def update(s: Session, tx_id: int, tx: TxInput, now: int) -> Transaction:
     t = get(s, tx_id)
     _apply(t, tx, now)
