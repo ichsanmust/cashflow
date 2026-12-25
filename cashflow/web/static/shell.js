@@ -94,6 +94,18 @@ export async function api(path, opts = {}) {
   return answer(res.status, await res.text(), opts.noRedirect);
 }
 
+/** Unduh file dari server sebagai `name`. Diambil lewat fetch supaya tombolnya bisa menunggu dan galatnya terbaca. */
+export async function download(path, name) {
+  const res = await fetch(path, { credentials: "same-origin" });
+  if (!res.ok) answer(res.status, await res.text());
+  const url = URL.createObjectURL(await res.blob());
+  const link = el("a", { href: url, download: name });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
 function answer(status, text, noRedirect) {
   if (status === 401 && !noRedirect) {
     toLogin();

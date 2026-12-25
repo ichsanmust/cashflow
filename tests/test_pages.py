@@ -27,7 +27,7 @@ def test_pages_need_login(anon_client, url):
     assert r.status_code == 303 and r.headers["location"] == "/login"
 
 
-@pytest.mark.parametrize("name", ["summary.js", "transactions.js", "money.js", "settings.js", "info.js", "privacy.js"])
+@pytest.mark.parametrize("name", ["summary.js", "transactions.js", "money.js", "settings.js", "info.js", "privacy.js", "charts.js"])
 def test_scripts_never_use_inner_html(name):
     assert "innerHTML" not in (STATIC / name).read_text()
 
@@ -58,7 +58,7 @@ def test_settings_page_checks_the_same_size_limit_as_the_server():
     assert found and eval(found[1]) == import_api.MAX_BODY
 
 
-@pytest.mark.parametrize("url, boxes", [("/", ("now", "totals", "chart", "months")), ("/transactions", ("list",)),
+@pytest.mark.parametrize("url, boxes", [("/", ("now", "totals", "chart", "years-chart", "months")), ("/transactions", ("list",)),
                                         ("/settings", ("ai-list", "ai-active"))])
 def test_tables_and_charts_start_with_a_loader(client, url, boxes):
     text = client.get(url).text
@@ -72,7 +72,7 @@ def test_transactions_can_be_filtered_by_type(client):
     assert re.findall(r'data-type="(\w*)">(\w+)<', text) == [("", "Semua"), ("in", "Pemasukan"), ("out", "Pengeluaran")]
 
 
-@pytest.mark.parametrize("name", ["summary.js", "transactions.js", "settings.js"])
+@pytest.mark.parametrize("name", ["summary.js", "charts.js", "transactions.js", "settings.js"])
 def test_shown_amounts_can_be_hidden(name):
     """Angka uang di halaman lewat privacy.js. formatRp langsung hanya untuk isian form dan batas nominal."""
     lines = [line for line in (STATIC / name).read_text().splitlines() if re.search(r"\b(formatRp|shortRp)\(", line)]

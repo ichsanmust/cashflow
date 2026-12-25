@@ -1,4 +1,4 @@
-"""Impor CSV atau Excel dari spreadsheet lama. Rencana dihitung dulu tanpa menulis apa pun; mengimpor file yang sama lagi
+"""Impor CSV atau Excel dari spreadsheet lama, dan export CSV dengan kolom yang sama. Rencana dihitung dulu tanpa menulis apa pun; mengimpor file yang sama lagi
 tidak menggandakan data."""
 from __future__ import annotations
 
@@ -20,12 +20,13 @@ from cashflow.bot.text_input import clean
 from cashflow.ledger import TxInput
 from cashflow.models import Transaction
 from cashflow.money import format_rp, parse_amount
-from cashflow.timeutil import wib_ts
+from cashflow.timeutil import fmt_wib, wib_ts
 
 FIELDS = {"time": "Waktu", "type": "Tipe", "description": "Keterangan", "amount": "Nilai", "deduction": "Potongan",
           "deduction_note": "Keterangan potongan"}
 REQUIRED = ("time", "type", "description", "amount")
 _TYPES = {"masuk": "in", "pemasukan": "in", "keluar": "out", "pengeluaran": "out"}
+_TYPE_NAMES = {"in": "Pemasukan", "out": "Pengeluaran"}
 _NAMES = {"time": ("waktu", "tanggal", "tgl", "date"), "type": ("tipe", "jenis", "type"),
           "description": ("keterangan", "deskripsi", "description"), "amount": ("nilai", "nominal", "jumlah", "amount")}
 # waktu pengisian Google Form: dipakai hanya bila tidak ada kolom waktu transaksi
@@ -125,6 +126,40 @@ def _not_money(cell) -> str | None:
     if re.search(r"\.0{3}", cell.number_format or ""):   # 125 tampil sebagai 125.000
         return f'tampil dengan 3 angka desimal, isi sebenarnya "{_cell_text(cell)}"'
     return None
+
+
+_FORMULA = tuple("=+-@'")
+
+
+_SPLIT_FORMULA = re.compile(r";(?=\s*[=+\-@])")
+
+
+def _plain(text: str | None) -> str:
+    """Tanpa karakter nol (membuat file ditolak saat diimpor), dan tanpa titik koma di depan = + - @: Excel berbahasa
+    Indonesia memisah kolom di titik koma, jadi sisanya akan menjadi rumus."""
+    return _SPLIT_FORMULA.sub(",", clean((text or "").replace("\0", "")))
+
+
+def _guard(text: str | None) -> str:
+    """Teks yang diawali = + - @ dijalankan Excel sebagai rumus, padahal keterangan bisa berasal dari gambar struk.
+    Tanda petik di depannya membuatnya tetap teks; _unguard membuangnya lagi saat impor."""
+    text = _plain(text)
+    return "'" + text if text.startswith(_FORMULA) else text
+
+
+def _unguard(text: str) -> str:
+    return text[1:] if text.startswith("'") and text[1:].startswith(_FORMULA) else text
+
+
+def to_csv(rows) -> str:
+    """Kebalikan dari impor: kolomnya langsung dikenali, dan mengimpornya lagi tidak menggandakan data."""
+    out = io.StringIO(newline="")
+    w = csv.writer(out)
+    w.writerow(FIELDS.values())
+    for t in rows:
+        w.writerow([fmt_wib(t.occurred_ts), _TYPE_NAMES[t.tx_type], _guard(t.description), t.amount, t.deduction or "",
+                    _guard(t.deduction_note)])
+    return "\ufeff" + out.getvalue()   # tanda UTF-8, supaya Excel tidak merusak hurufnya
 
 
 def _known(headers: list[str]) -> int:
@@ -315,7 +350,7 @@ def _mixed_warning(t: Table, column: int, dates: list[tuple[int, str]]) -> str |
 
 def _row(cell, order: str) -> tuple[TxInput | None, str]:
     """Satu baris menjadi transaksi, atau None beserta semua alasannya."""
-    problems, tx = [], TxInput("", 0, cell("description"), 0, 0, cell("deduction_note") or None)
+    problems, tx = [], TxInput("", 0, _unguard(cell("description")), 0, 0, _unguard(cell("deduction_note")) or None)
 
     def attempt(field: str, parse, required=True):
         text = cell(field)
@@ -357,7 +392,7 @@ def _check_columns(headers: list[str], columns: dict) -> None:
 
 def _key(t) -> tuple:
     """Tanda transaksi yang sama. Potongan tidak ikut: bisa baru dicocokkan atau diubah belakangan."""
-    return (t.tx_type, t.occurred_ts, t.description, t.amount)
+    return (t.tx_type, t.occurred_ts, _unguard(_plain(t.description)), t.amount)
 
 
 def plan(s: Session, t: Table, columns: dict, date_order: str, progress=_no_progress) -> ImportPlan:
