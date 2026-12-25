@@ -375,6 +375,16 @@ async def test_failure_reason_is_delivered_after_restart(session_factory):
     assert "AI HTTP 500" in bot.tg.last and "keluar 25rb makan siang" in bot.tg.last
 
 
+@pytest.mark.parametrize("method", ["download", "edit"])
+@pytest.mark.parametrize("status", [401, 404])   # 404: tokennya terpotong
+async def test_wrong_token_keeps_pending_work(bot, method, status):
+    bot.tg.fail = [(method, TelegramError(status, "x"))]
+    with pytest.raises(TelegramError):
+        await bot.photo()
+    await _restart(bot)
+    assert "Rp 970.000" in bot.tg.last
+
+
 async def test_undeliverable_card_does_not_block_others(bot):
     bot.tg.fail = [("edit", TelegramError(403, "bot was blocked"))]
     await bot.photo()

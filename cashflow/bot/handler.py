@@ -27,6 +27,7 @@ HELP = ("Kirim foto struk, bukti transfer, atau slip gaji (gambar atau PDF). "
 NOT_UNDERSTOOD = f"Format tidak dikenali. Contoh:\n{text_input.EXAMPLES}"
 EXPIRED = "Kartu ini sudah tidak berlaku"
 _BUTTON = re.compile(r"d:([0-9]{1,10}):(?:(save|edit|cancel|back)|type:(in|out)|f:(time|description|amount|deduction))")
+BAD_TOKEN = (401, 404)   # 404: bentuk tokennya salah; gambarnya dibaca setelah token diperbaiki
 MAX_TRIES = 5   # percobaan mengambil satu gambar
 
 
@@ -209,7 +210,7 @@ class Handler:
         try:
             await self._show(draft_id)
         except TelegramError as e:
-            if e.transient or e.status == 401:
+            if e.transient or e.status in BAD_TOKEN:
                 raise
             log.warning("kartu tidak bisa dikirim: %s", e)
         with self._sf() as s:
@@ -235,7 +236,7 @@ class Handler:
         except TelegramError as e:
             if e.status >= 500:   # bisa jadi hanya file ini: jangan menahan gambar lain selamanya
                 self._tries[d.id] = self._tries.get(d.id, 0) + 1
-            if e.status == 401 or (e.transient and self._tries.get(d.id, 0) < MAX_TRIES):
+            if e.status in BAD_TOKEN or (e.transient and self._tries.get(d.id, 0) < MAX_TRIES):
                 raise
             log.warning("gambar tidak bisa diambil: %s", e)
             return "Gambarnya tidak bisa diambil dari Telegram. Coba kirim ulang."
