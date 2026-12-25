@@ -115,6 +115,7 @@ async function save(ev, name) {
       view.saved = await api("/api/settings", { body: changes });
       fill(name);
       paintSecrets();
+      clearTest(name);
       say(msg, "Tersimpan.");
       if (name === "telegram") refreshStatus();
     } catch (e) {
@@ -162,6 +163,7 @@ function clearSecret(btn) {
       clearErrors(form);
       form.elements[key].value = "";
       paintSecrets();
+      clearTest(name);
       say($(`${name}-msg`), `${SECRETS[key].name} dihapus.`);
       if (name === "telegram") refreshStatus();
     });
@@ -185,6 +187,12 @@ async function loadSettings() {
 }
 
 // ---- tes koneksi ----------------------------------------------------------------------------
+/** Hasil tes lama tidak berlaku lagi setelah isinya diganti. */
+function clearTest(name) {
+  const msg = $(`test-${name}-msg`);
+  if (msg) say(msg, "");
+}
+
 async function test(name, label) {
   const msg = $(`test-${name}-msg`);
   say(msg, "");
@@ -223,7 +231,11 @@ async function refreshStatus() {
 const IMPORT_FIELDS = [["time", "Waktu"], ["type", "Tipe"], ["description", "Keterangan"], ["amount", "Nilai"],
   ["deduction", "Potongan / admin (opsional)"], ["deduction_note", "Keterangan potongan (opsional)"]];
 const ORDERS = [["dmy", "hari/bulan (25/12/2026)"], ["mdy", "bulan/hari (12/25/2026)"]];
-const imp = { csv: null, columns: null, order: null, ready: 0, token: 0 };
+// chosen: urutan tanggal yang dipilih pemilik; selama kosong, server menebak dari kolom waktu yang dipakai
+const imp = { csv: null, columns: null, order: null, chosen: null, ready: 0, token: 0 };
+const MAX_BODY = 4 * 1024 * 1024;   // sama dengan batas server, yang menghitung seluruh isi JSON
+const BODY_MARGIN = 1024;           // ruang untuk pilihan kolom dan urutan tanggal
+const TOO_BIG = "File terlalu besar, maksimal 4 MB";
 
 /** "2026-12-25T13:20" -> "25 Des 2026, 13:20"; tahun ikut tampil supaya tanggal yang salah baca kelihatan. */
 const when = (at) => `${Number(at.slice(8, 10))} ${MONTHS[Number(at.slice(5, 7)) - 1].slice(0, 3)} ${at.slice(0, 4)}, ${at.slice(11)}`;
@@ -235,11 +247,12 @@ function paintCommit(enabled) {
 
 function resetImport() {
   imp.token++;   // jawaban yang masih di jalan diabaikan
-  Object.assign(imp, { csv: null, columns: null, order: null, ready: 0 });
+  Object.assign(imp, { csv: null, columns: null, order: null, chosen: null, ready: 0 });
   $("import-preview").hidden = true;
   $("import-columns").replaceChildren();
   $("import-result").replaceChildren();
   $("import-error").textContent = "";
+  $("commit-error").textContent = "";
   paintCommit(false);
 }
 
@@ -257,7 +270,7 @@ function paintColumns(headers) {
       imp.columns[field] = v === "" ? null : Number(v);
       preview();
     })),
-    choice("date-order", "Urutan tanggal", ORDERS, imp.order, (v) => { imp.order = v; preview(); }));
+    choice("date-order", "Urutan tanggal", ORDERS, imp.order, (v) => { imp.chosen = v; preview(); }));
 }
 
 function tile(label, value) {
@@ -313,10 +326,12 @@ function paintResult(data) {
 async function preview() {
   const token = ++imp.token;
   $("import-error").textContent = "";
+  $("commit-error").textContent = "";
   say($("import-msg"), "Memeriksa file…");
   paintCommit(false);
   const body = { csv: imp.csv };
-  if (imp.columns) Object.assign(body, { columns: imp.columns, date_order: imp.order });
+  if (imp.columns) body.columns = imp.columns;
+  if (imp.chosen) body.date_order = imp.chosen;
   try {
     const data = await api("/api/import/preview", { body });
     if (token !== imp.token) return;
@@ -325,6 +340,7 @@ async function preview() {
     imp.order = data.date_order;
     imp.ready = data.problem ? 0 : data.ready;
     if (first) paintColumns(data.headers);
+    $("date-order").value = data.date_order;
     paintResult(data);
     $("import-preview").hidden = false;
     say($("import-msg"), "");
@@ -344,15 +360,23 @@ async function pickFile(input) {
   say($("import-msg"), "");
   const file = input.files[0];
   if (!file) return;
+  const fail = (message) => { $("import-error").textContent = message; };
+  if (file.size > MAX_BODY) return fail(TOO_BIG);
   const token = imp.token;
-  let text;
+  let bytes, text;
   try {
-    text = await file.text();   // selalu dibaca sebagai UTF-8
+    bytes = await file.arrayBuffer();
   } catch {
-    $("import-error").textContent = "File tidak bisa dibaca.";
-    return;
+    return fail("File tidak bisa dibaca.");
   }
   if (token !== imp.token) return;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);   // BOM ikut dibuang
+  } catch {
+    return fail("File ini bukan UTF-8, jadi hurufnya bisa rusak. Simpan ulang sebagai \"CSV UTF-8\", lalu pilih lagi.");
+  }
+  // tanda kutip dan baris baru di-escape di JSON, jadi isi kiriman bisa lebih besar dari filenya
+  if (new TextEncoder().encode(JSON.stringify({ csv: text })).length > MAX_BODY - BODY_MARGIN) return fail(TOO_BIG);
   imp.csv = text;
   preview();
 }
@@ -361,14 +385,14 @@ async function commit(ev) {
   ev.preventDefault();
   if ($("import-commit").disabled) return;
   const locked = [$("import-file"), ...$("import-columns").querySelectorAll("select")];
-  $("import-error").textContent = "";
+  $("commit-error").textContent = "";
   let done = null;
   await busy($("import-commit"), "Mengimpor…", async () => {
     for (const node of locked) node.disabled = true;
     try {
       done = await api("/api/import/commit", { body: { csv: imp.csv, columns: imp.columns, date_order: imp.order } });
     } catch (e) {
-      $("import-error").textContent = errorText(e);
+      $("commit-error").textContent = errorText(e);
     } finally {
       for (const node of locked) node.disabled = false;
     }
@@ -410,6 +434,8 @@ forms.ai.elements.ai_kind.addEventListener("change", paintKind);
 $("test-telegram").addEventListener("click", () => test("telegram", "Mengirim…"));
 $("test-ai").addEventListener("click", () => test("ai", "Membaca…"));
 $("import-file").addEventListener("change", (ev) => pickFile(ev.currentTarget));
+// dikosongkan saat dibuka, supaya memilih file yang sama (sesudah diperbaiki) tetap dibaca ulang
+$("import-file").addEventListener("click", (ev) => { ev.currentTarget.value = ""; });
 $("import-form").addEventListener("submit", commit);
 $("password-form").addEventListener("submit", changePassword);
 

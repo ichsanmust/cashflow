@@ -354,18 +354,19 @@ tr.sel td.muted, tr.sel td .muted, tr.pick:hover td.muted, tr.pick:hover td .mut
 /* Aksen pembeda tiap kartu Setting (tanpa efek AI slop) */
 .settings .grid-main > .section { border-top: 2px solid var(--accent); }
 .settings .grid-main > .section .section-head h3::before { background: var(--accent); }
+.settings .main-col > .section { border-top: 2px solid var(--accent); }   /* seperti kartu utama Setting di BTC */
 
-.settings .stack > .section:nth-child(1) { border-top: 2px solid var(--manage); }
-.settings .stack > .section:nth-child(1) .section-head h3::before { background: var(--manage); }
-.settings .stack > .section:nth-child(1) .btn:hover:not(:disabled) { border-color: var(--manage); color: var(--manage); }
+.settings .side-col > .section:nth-child(1) { border-top: 2px solid var(--manage); }
+.settings .side-col > .section:nth-child(1) .section-head h3::before { background: var(--manage); }
+.settings .side-col > .section:nth-child(1) .btn:hover:not(:disabled) { border-color: var(--manage); color: var(--manage); }
 
-.settings .stack > .section:nth-child(2) { border-top: 2px solid var(--up); }
-.settings .stack > .section:nth-child(2) .section-head h3::before { background: var(--up); }
-.settings .stack > .section:nth-child(2) .btn:hover:not(:disabled) { border-color: var(--up); color: var(--up); }
+.settings .side-col > .section:nth-child(2) { border-top: 2px solid var(--up); }
+.settings .side-col > .section:nth-child(2) .section-head h3::before { background: var(--up); }
+.settings .side-col > .section:nth-child(2) .btn:hover:not(:disabled) { border-color: var(--up); color: var(--up); }
 
-.settings .stack > .section:nth-child(3) { border-top: 2px solid var(--action); }
-.settings .stack > .section:nth-child(3) .section-head h3::before { background: var(--action); }
-.settings .stack > .section:nth-child(3) .btn:hover:not(:disabled) { border-color: var(--action); color: #c084fc; }
+.settings .side-col > .section:nth-child(3) { border-top: 2px solid var(--action); }
+.settings .side-col > .section:nth-child(3) .section-head h3::before { background: var(--action); }
+.settings .side-col > .section:nth-child(3) .btn:hover:not(:disabled) { border-color: var(--action); color: #c084fc; }
 
 /* Toggle switch modern (pure CSS untuk checkbox) */
 .settings .check {
@@ -403,14 +404,8 @@ tr.sel td.muted, tr.sel td .muted, tr.pick:hover td.muted, tr.pick:hover td .mut
 .settings .save-bar { padding-top: 6px; }
 #import-result { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 14px; }
 #import-result p { margin: 0; }
-.settings .stack .actions { flex-direction: column; align-items: stretch; gap: 8px; }
-.settings .stack .actions .btn { width: 100%; }
-.settings .stack .actions.save-bar { flex-direction: row; align-items: center; }
-.settings .stack .actions.save-bar .btn { width: auto; }
-@media (min-width: 1200px) {   /* kolom lebar: tombol sebaris, seperti kartu utama Setting di BTC */
-  .settings .stack.main-col .actions { flex-direction: row; align-items: center; }
-  .settings .stack.main-col .actions .btn { width: auto; }
-}
+.settings .side-col .actions { flex-direction: column; align-items: stretch; gap: 8px; }
+.settings .side-col .actions .btn { width: 100%; }
 
 /* ---- modal konfirmasi modern ---- */
 dialog.modal {

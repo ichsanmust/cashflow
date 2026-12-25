@@ -3,6 +3,8 @@ from pathlib import Path
 
 import pytest
 
+from cashflow.web import import_api
+
 STATIC = Path(__file__).resolve().parents[1] / "cashflow" / "web" / "static"
 
 
@@ -34,3 +36,23 @@ def test_settings_page_has_every_form(client):
     text = client.get("/settings").text
     for name in ("telegram-form", "ai-form", "owner-names", "import-form", "password-form"):
         assert f'id="{name}"' in text
+
+
+def test_settings_side_column_rules_cannot_match_the_main_column():
+    """Warna aksen dan tombol selebar kartu milik kolom samping; di kolom utama teks tombol biru jadi tak terbaca."""
+    css = re.sub(r"/\*.*?\*/", "", (STATIC / "app.css").read_text(), flags=re.S)
+    selectors = [s.strip() for block in re.findall(r"([^{}]+)\{", css) for s in block.split(",")]
+    side_only = [s for s in selectors if s.startswith(".settings") and ("nth-child" in s or ".stack >" in s
+                                                                        or ("col" in s and ".actions" in s))]
+    assert side_only and all(".side-col" in s for s in side_only if ".main-col" not in s)
+    assert not [s for s in selectors if ".main-col" in s and "nth-child" in s]
+    assert ".settings .stack .actions" not in selectors and ".settings .stack .actions .btn" not in selectors
+    html = (STATIC / "settings.html").read_text()
+    columns = re.findall(r'<div class="(stack[^"]*)">', html)
+    assert columns == ["stack main-col", "stack side-col"]
+
+
+def test_settings_page_checks_the_same_size_limit_as_the_server():
+    js = (STATIC / "settings.js").read_text()
+    found = re.search(r"const MAX_BODY = ([\d *]+);", js)
+    assert found and eval(found[1]) == import_api.MAX_BODY

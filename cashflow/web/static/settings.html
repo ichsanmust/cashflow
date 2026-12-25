@@ -51,6 +51,7 @@
         <div class="sec-body">
           <div class="kv"><span class="k">Status bot</span><span class="v" id="bot-state">Memuat&hellip;</span></div>
           <div class="reason" id="bot-detail" hidden></div>
+          <p class="note">Setelah token dihapus atau bot dimatikan, status bisa terlambat berubah sekitar 25 detik.</p>
           <p class="note">Tes memakai isi yang tersimpan.</p>
           <div class="actions">
             <button class="btn" type="button" id="test-telegram" disabled>Tes kirim Telegram</button>
@@ -119,13 +120,14 @@
             <div id="import-result"></div>
             <div class="actions">
               <button class="btn primary" type="submit" id="import-commit" disabled>Impor 0 transaksi</button>
+              <p class="error" id="commit-error" role="alert"></p>
             </div>
           </div>
         </form>
       </section>
     </div>
 
-    <div class="stack">
+    <div class="stack side-col">
       <section class="section">
         <div class="section-head"><h3>Nama pemilik rekening</h3></div>
         <form class="sec-body" id="owner-names" novalidate>
