@@ -10,7 +10,8 @@ class Base(DeclarativeBase):
 
 def make_engine(url: str, **kwargs):
     """The app itself only gets MySQL URLs (cashflow.config); tests pass in-memory SQLite."""
-    return create_engine(url, future=True, pool_pre_ping=not url.startswith("sqlite"), **kwargs)
+    # hide_parameters: error database masuk log, isinya bisa chat id atau data transaksi
+    return create_engine(url, future=True, pool_pre_ping=not url.startswith("sqlite"), hide_parameters=True, **kwargs)
 
 
 def make_session_factory(engine) -> sessionmaker[Session]:

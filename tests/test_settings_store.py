@@ -1,7 +1,9 @@
 import json
 
 import pytest
+from sqlalchemy.exc import OperationalError
 
+from cashflow.db import make_engine, make_session_factory
 from cashflow.models import Setting
 from cashflow.settings_store import (AppSettings, get_state, load_settings, owner_list, public_settings,
                                      save_settings, set_state)
@@ -146,3 +148,12 @@ def test_state_roundtrip(session):
     set_state(session, "offset", 5)
     set_state(session, "offset", 6)
     assert get_state(session, "offset") == 6
+
+
+def test_database_error_never_shows_the_values():
+    """Tabel belum ada: pesan errornya masuk log, jadi chat id tidak boleh ikut."""
+    with make_session_factory(make_engine("sqlite://"))() as s:
+        s.add(Setting(key="telegram_chat_id", value='"987654321"'))
+        with pytest.raises(OperationalError) as e:
+            s.commit()
+    assert "987654321" not in str(e.value)
