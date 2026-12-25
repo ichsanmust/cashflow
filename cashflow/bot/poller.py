@@ -32,6 +32,8 @@ def _bot_id(token: str) -> str:
 
 
 class Poller:
+    on_change = None   # dipanggil tanpa argumen setiap status berubah
+
     def __init__(self, session_factory, http: httpx.AsyncClient | None = None, sleep=asyncio.sleep, make_handler=Handler):
         self._sf = session_factory
         self._http = http
@@ -66,7 +68,10 @@ class Poller:
     def _set(self, state: str, detail: str = "") -> None:
         if state != self._state:
             log.info("bot Telegram: %s", state)
+        changed = (state, detail) != (self._state, self._detail)
         self._state, self._detail = state, detail
+        if changed and self.on_change:
+            self.on_change()
 
     async def _run(self) -> None:
         while True:

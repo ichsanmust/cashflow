@@ -2,7 +2,8 @@
 // Token, chat ID, dan API key tidak pernah dikirim server: kolomnya selalu kosong, kosong = tidak diubah.
 import { infoIcon } from "/static/info.js";
 import { formatRp } from "/static/money.js";
-import { api, busy, el, errorText, initShell, loadError, MONTHS } from "/static/shell.js";
+import { catchFiles, dropzone, progressBar } from "/static/dropzone.js";
+import { api, busy, el, errorText, initShell, live, loadError, MONTHS, upload } from "/static/shell.js";
 
 const $ = (id) => document.getElementById(id);
 const view = { saved: null };
@@ -336,15 +337,8 @@ function editAi(c) {
 // ---- status bot -------------------------------------------------------------------------------
 let statusToken = 0;
 
-async function refreshStatus() {
-  const token = ++statusToken;
-  let state, detail;
-  try {
-    ({ state, detail } = await api("/api/bot/status"));
-  } catch (e) {
-    detail = errorText(e);
-  }
-  if (token !== statusToken) return;
+function paintStatus({ state, detail }) {
+  statusToken++;   // jawaban API yang masih di jalan sudah kalah baru
   const [label, cls] = BOT_STATES[state] || ["Tidak diketahui", "muted"];
   $("bot-state").className = `v ${cls}`;
   $("bot-state").textContent = label;
@@ -352,15 +346,31 @@ async function refreshStatus() {
   $("bot-detail").textContent = detail || "";
 }
 
+async function refreshStatus() {
+  const token = ++statusToken;
+  let status;
+  try {
+    status = await api("/api/bot/status");
+  } catch (e) {
+    status = { detail: errorText(e) };
+  }
+  if (token === statusToken) paintStatus(status);
+}
+
 // ---- impor ------------------------------------------------------------------------------------
 const IMPORT_FIELDS = [["time", "Waktu"], ["type", "Tipe"], ["description", "Keterangan"], ["amount", "Nilai"],
   ["deduction", "Potongan / admin (opsional)"], ["deduction_note", "Keterangan potongan (opsional)"]];
 const ORDERS = [["dmy", "hari/bulan (25/12/2026)"], ["mdy", "bulan/hari (12/25/2026)"]];
 // chosen: urutan tanggal yang dipilih pemilik; selama kosong, server menebak dari kolom waktu yang dipakai
-const imp = { csv: null, columns: null, order: null, chosen: null, ready: 0, token: 0 };
-const MAX_BODY = 4 * 1024 * 1024;   // sama dengan batas server, yang menghitung seluruh isi JSON
-const BODY_MARGIN = 1024;           // ruang untuk pilihan kolom dan urutan tanggal
-const TOO_BIG = "File terlalu besar, maksimal 4 MB";
+const imp = { file: null, columns: null, order: null, chosen: null, sheet: null, ready: 0, sending: null };
+const MAX_IMPORT = 4 * 1024 * 1024;   // sama dengan batas server
+const importZone = dropzone({
+  id: "import-file", label: "File dari spreadsheet", accept: ".csv,.xlsx,text/csv",
+  hint: "Excel (.xlsx) atau CSV, maksimal 4 MB. File tidak disimpan.",
+  onFile: pickFile,
+  onCancel: () => resetImport(),
+});
+const commitBar = progressBar("Impor");
 
 /** "2026-12-25T13:20" -> "25 Des 2026, 13:20"; tahun ikut tampil supaya tanggal yang salah baca kelihatan. */
 const when = (at) => `${Number(at.slice(8, 10))} ${MONTHS[Number(at.slice(5, 7)) - 1].slice(0, 3)} ${at.slice(0, 4)}, ${at.slice(11)}`;
@@ -371,15 +381,20 @@ function paintCommit(enabled) {
 }
 
 function resetImport() {
-  imp.token++;   // jawaban yang masih di jalan diabaikan
-  Object.assign(imp, { csv: null, columns: null, order: null, chosen: null, ready: 0 });
+  imp.sending?.abort();
+  Object.assign(imp, { file: null, columns: null, order: null, chosen: null, sheet: null, ready: 0, sending: null });
+  importZone.idle();
   $("import-preview").hidden = true;
   $("import-columns").replaceChildren();
   $("import-result").replaceChildren();
-  $("import-error").textContent = "";
+  $("import-msg").textContent = "";
   $("commit-error").textContent = "";
   paintCommit(false);
 }
+
+/** Kirim file beserta pilihan pemilik; server tidak menyimpannya, jadi dikirim lagi setiap kali. */
+const sendImport = (step, options, bar, signal) => upload(`/api/import/${step}`, imp.file,
+  { signal, headers: { "X-Import-Options": JSON.stringify(options) }, onProgress: (text, ratio) => { if (!signal?.aborted) bar(text, ratio); } });
 
 function choice(id, label, options, value, onChange) {
   const select = el("select", { id }, options.map(([v, text]) => el("option", { value: v, text })));
@@ -388,9 +403,13 @@ function choice(id, label, options, value, onChange) {
   return el("div", { class: "field" }, el("label", { for: id, text: label }), select);
 }
 
-function paintColumns(headers) {
+function paintColumns({ headers, sheets, sheet }) {
   const options = [["", "— tidak ada —"], ...headers.map((h, i) => [String(i), h || `Kolom ${i + 1}`])];
   $("import-columns").replaceChildren(
+    ...(sheets.length > 1 ? [choice("import-sheet", "Sheet", sheets.map((name, i) => [String(i), name]), String(sheet), (v) => {
+      Object.assign(imp, { sheet: Number(v), columns: null, chosen: null });   // kolom sheet lain ditebak lagi
+      preview();
+    })] : []),
     ...IMPORT_FIELDS.map(([field, label]) => choice(`col-${field}`, label, options, String(imp.columns[field] ?? ""), (v) => {
       imp.columns[field] = v === "" ? null : Number(v);
       preview();
@@ -449,82 +468,74 @@ function paintResult(data) {
 }
 
 async function preview() {
-  const token = ++imp.token;
-  $("import-error").textContent = "";
+  imp.sending?.abort();
+  const mine = imp.sending = new AbortController();
   $("commit-error").textContent = "";
-  say($("import-msg"), "Memeriksa file…");
+  $("import-msg").textContent = "";
   paintCommit(false);
-  const body = { csv: imp.csv };
-  if (imp.columns) body.columns = imp.columns;
-  if (imp.chosen) body.date_order = imp.chosen;
+  importZone.start(imp.file);
+  const options = {};
+  if (imp.sheet !== null) options.sheet = imp.sheet;
+  if (imp.columns) options.columns = imp.columns;
+  if (imp.chosen) options.date_order = imp.chosen;
   try {
-    const data = await api("/api/import/preview", { body });
-    if (token !== imp.token) return;
+    const data = await sendImport("preview", options, importZone.progress, mine.signal);
+    if (mine !== imp.sending) return;
     const first = !imp.columns;
     imp.columns = data.columns;
     imp.order = data.date_order;
+    imp.sheet = data.sheet;
     imp.ready = data.problem ? 0 : data.ready;
-    if (first) paintColumns(data.headers);
+    if (first) paintColumns(data);
     $("date-order").value = data.date_order;
     paintResult(data);
     $("import-preview").hidden = false;
-    say($("import-msg"), "");
+    importZone.done(data.problem ? "Pilih kolomnya di bawah." : "Sudah diperiksa. Belum ada yang disimpan.");
     paintCommit(true);
   } catch (e) {
-    if (token !== imp.token) return;
-    say($("import-msg"), "");
+    if (mine !== imp.sending) return;
     imp.ready = 0;
     paintCommit(false);
     $("import-result").replaceChildren();   // pratinjau lama tidak cocok lagi dengan pilihan sekarang
-    $("import-error").textContent = errorText(e);
+    importZone.fail(errorText(e));
   }
 }
 
-async function pickFile(input) {
+async function pickFile(file) {
   resetImport();
-  say($("import-msg"), "");
-  const file = input.files[0];
-  if (!file) return;
-  const fail = (message) => { $("import-error").textContent = message; };
-  if (file.size > MAX_BODY) return fail(TOO_BIG);
-  const token = imp.token;
-  let bytes, text;
+  if (file.size > MAX_IMPORT) return importZone.fail("File terlalu besar, maksimal 4 MB.");
+  const mine = imp.sending = new AbortController();
+  let bytes;
   try {
-    bytes = await file.arrayBuffer();
+    bytes = await file.arrayBuffer();   // disalin: file yang diubah setelah dipilih tidak bisa dikirim lagi oleh browser
   } catch {
-    return fail("File tidak bisa dibaca.");
+    if (mine === imp.sending) importZone.fail("File tidak bisa dibaca.");
+    return;
   }
-  if (token !== imp.token) return;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);   // BOM ikut dibuang
-  } catch {
-    return fail("File ini bukan UTF-8, jadi hurufnya bisa rusak. Simpan ulang sebagai \"CSV UTF-8\", lalu pilih lagi.");
-  }
-  // tanda kutip dan baris baru di-escape di JSON, jadi isi kiriman bisa lebih besar dari filenya
-  if (new TextEncoder().encode(JSON.stringify({ csv: text })).length > MAX_BODY - BODY_MARGIN) return fail(TOO_BIG);
-  imp.csv = text;
+  if (mine !== imp.sending) return;
+  imp.file = new File([bytes], file.name);
   preview();
 }
 
 async function commit(ev) {
   ev.preventDefault();
   if ($("import-commit").disabled) return;
-  const locked = [$("import-file"), ...$("import-columns").querySelectorAll("select")];
+  const locked = [importZone.input, ...$("import-columns").querySelectorAll("select")];
   $("commit-error").textContent = "";
   let done = null;
   await busy($("import-commit"), "Mengimpor…", async () => {
     for (const node of locked) node.disabled = true;
     try {
-      done = await api("/api/import/commit", { body: { csv: imp.csv, columns: imp.columns, date_order: imp.order } });
+      done = await sendImport("commit", { sheet: imp.sheet, columns: imp.columns, date_order: imp.order }, commitBar.set);
     } catch (e) {
       $("commit-error").textContent = errorText(e);
     } finally {
+      commitBar.stop();
       for (const node of locked) node.disabled = false;
     }
   });
   if (!done) return;
   resetImport();
-  $("import-file").value = "";
   say($("import-msg"), `${done.added} transaksi ditambahkan. ${done.existing} sudah tercatat dan ` +
     `${done.bad_count} baris bermasalah dilewati.`);
 }
@@ -558,15 +569,15 @@ form.addEventListener("submit", save);
 for (const key of Object.keys(SECRETS)) form.elements[`clear_${key}`].addEventListener("change", () => view.saved && paintSecret(key));
 $("test-telegram").addEventListener("click", testTelegram);
 $("ai-add").addEventListener("click", () => editAi(null));
-$("import-file").addEventListener("change", (ev) => pickFile(ev.currentTarget));
-// dikosongkan saat dibuka, supaya memilih file yang sama (sesudah diperbaiki) tetap dibaca ulang
-$("import-file").addEventListener("click", (ev) => { ev.currentTarget.value = ""; });
+$("import-zone").append(importZone.node);
+$("commit-bar").append(commitBar.node);
+catchFiles({ zone: () => importZone });
 $("import-form").addEventListener("submit", commit);
 $("password-form").addEventListener("submit", changePassword);
 
+live("bot", paintStatus);
+live("sync", refreshStatus);
 initShell();
 loadSettings();
 loadAi();
 refreshStatus();
-setInterval(() => { if (!document.hidden) refreshStatus(); }, 5000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshStatus(); });

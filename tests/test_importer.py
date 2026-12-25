@@ -1,9 +1,11 @@
 from datetime import datetime
+from io import BytesIO
 
 import pytest
+from openpyxl import Workbook
 
 from cashflow import importer, ledger
-from cashflow.importer import commit, guess_columns, guess_order, plan, read
+from cashflow.importer import commit, from_excel, guess_columns, guess_order, open_file, read
 from cashflow.models import Transaction
 from cashflow.timeutil import wib_ts
 from conftest import NOW
@@ -12,6 +14,10 @@ CSV = ("Timestamp,Tipe,Keterangan,Nilai\n25/12/2026 9:05:00,Pengeluaran,Kopi,25.
        "25/12/2026 9:05:00,Pengeluaran,Kopi,25.000\n,Pemasukan,Gaji,1000000\n")
 COLS = {"time": 0, "type": 1, "description": 2, "amount": 3}
 FULL = {**COLS, "deduction": 4, "deduction_note": 5}
+
+
+def plan(s, text, columns, order):
+    return importer.plan(s, importer.from_csv(text), columns, order)
 
 
 def at(*parts):
@@ -193,4 +199,84 @@ def test_large_file_is_quick(session):
     text = "a,b,c,d\n" + "".join(f"25/12/2026 9:05,Masuk,x{i},{i + 1}\n" for i in range(5000))
     assert commit(session, plan(session, text, COLS, "dmy"), NOW) == 5000
     assert ledger.totals(session.query(Transaction))["in"] == sum(range(1, 5001))
-    assert importer.plan(session, text, COLS, "dmy").existing == 5000
+    assert plan(session, text, COLS, "dmy").existing == 5000
+
+
+HEAD = ["Timestamp", "Jumlah", "Tipe", "Keterangan"]
+
+
+def xlsx(*rows, before=(), after=()):
+    """Sheet utama seperti spreadsheet pemilik, bisa diapit sheet lain."""
+    wb = Workbook()
+    wb.remove(wb.active)
+    for name, content in [*before, ("Form_Responses1", rows), *after]:
+        ws = wb.create_sheet(name)
+        for row in content:
+            ws.append(row)
+    out = BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def test_excel_like_the_owners_sheet(session):
+    t = open_file(xlsx(HEAD, [datetime(2025, 1, 1, 4, 23, 5), 65000, "Pengeluaran", "Paket Netflix Basic"],
+                       [], [datetime(2025, 1, 5, 13, 25, 20), 85521.0, "Pengeluaran", "Travel sukabumi bandung"],
+                       [datetime(2025, 2, 1), 12.5, "Pemasukan", "Rusak"]))
+    p = importer.plan(session, t, guess_columns(t.headers), "mdy")   # tanggal Excel tidak bergantung pada urutan
+    assert [(x.occurred_ts, x.amount, x.tx_type, x.description) for x in p.ready] == [
+        (at(2025, 1, 1, 4, 23, 5), 65_000, "out", "Paket Netflix Basic"),
+        (at(2025, 1, 5, 13, 25, 20), 85_521, "out", "Travel sukabumi bandung")]
+    assert p.warnings == [] and [n for n, _ in p.bad] == [5] and "pecahan" in p.bad[0][1]
+
+
+def test_excel_and_csv_of_the_same_data_are_the_same(session):
+    csv = "Timestamp,Jumlah,Tipe,Keterangan\n01/01/2025 4:23:05,65.000,Pengeluaran,Netflix\n05/01/2025,5.000,Pemasukan,Jual\n"
+    wb = Workbook()
+    for row in (HEAD, [datetime(2025, 1, 1, 4, 23, 5), 65000, "Pengeluaran", "Netflix"], [datetime(2025, 1, 5), 5000, "Pemasukan", "Jual"]):
+        wb.active.append(row)
+    wb.active["A3"].number_format = "dd/mm/yyyy"   # tanggal saja: jam 12, sama dengan CSV
+    out = BytesIO()
+    wb.save(out)
+    cols = guess_columns(HEAD)
+    assert commit(session, plan(session, csv, cols, "dmy"), NOW) == 2
+    p = importer.plan(session, open_file(out.getvalue()), cols, "dmy")
+    assert p.ready == [] and p.existing == 2
+
+
+def test_excel_sheet_and_header_are_found():
+    data = xlsx(["Laporan"], HEAD, ["01/01/2025", 5000, "Masuk", "x", "total di samping", 9],
+                before=[("Kosong", []), ("Resume", [["Bulan", "Sisa"], ["Januari", 5]])], after=[("Lain", [HEAD])])
+    t = open_file(data)
+    assert (t.sheets, t.sheet, t.headers) == (["Kosong", "Resume", "Form_Responses1", "Lain"], 2, HEAD)
+    assert t.rows == [(3, ["01/01/2025", "5000", "Masuk", "x"])]
+    assert open_file(data, 1).headers == ["Bulan", "Sisa"]
+    for sheet, word in ((0, "judul kolom"), (9, "sheet"), (-1, "sheet")):
+        with pytest.raises(ValueError, match=word):
+            open_file(data, sheet)
+
+
+@pytest.mark.parametrize("data,word", [(b"PK\x03\x04rusak", "Excel"), (b"\xd0\xcf\x11\xe0abc", "xlsx"), (b"\xff\xd8\0\0", "bukan CSV"),
+                                       ("Ket,é\n".encode("latin-1"), "UTF-8"), (b"", "judul")])
+def test_unreadable_files_are_explained(data, word):
+    with pytest.raises(ValueError, match=word):
+        open_file(data)
+
+
+def test_size_limits(monkeypatch):
+    data = xlsx(HEAD, *[["01/01/2025", 5000, "Masuk", "x"]] * 5)
+    monkeypatch.setattr(importer, "MAX_ROWS", 4)
+    for f in (lambda: from_excel(data), lambda: importer.from_csv("a,b\n" + "1,2\n" * 5)):
+        with pytest.raises(ValueError, match="lebih dari 4 baris"):
+            f()
+    monkeypatch.setattr(importer, "_MAX_UNZIPPED", 100)
+    with pytest.raises(ValueError, match="terlalu besar"):
+        from_excel(data)
+
+
+def test_progress_reaches_the_end(session):
+    seen = []
+    t = open_file(xlsx(HEAD, *[["01/01/2025", 5000 + i, "Masuk", "x"] for i in range(1200)]), None, lambda *a: seen.append(a))
+    p = importer.plan(session, t, guess_columns(HEAD), "dmy", lambda *a: seen.append(a))
+    commit(session, p, NOW, lambda *a: seen.append(a))
+    assert {a[0] for a in seen} == {"Membaca file", "Memeriksa baris", "Menyimpan transaksi"}
+    assert ("Memeriksa baris", 1200, 1200) in seen and seen[-1] == ("Menyimpan transaksi", 1200, 1200)

@@ -66,27 +66,98 @@ export async function api(path, opts = {}) {
     init.headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(opts.body);
   }
-  if (opts.file) {   // isi file apa adanya
-    init.method = "POST";
-    init.headers["Content-Type"] = "application/octet-stream";
-    init.body = opts.file;
-  }
   const res = await fetch(path, init);
-  if (res.status === 401 && !opts.noRedirect) {
+  return answer(res.status, await res.text(), opts.noRedirect);
+}
+
+function answer(status, text, noRedirect) {
+  if (status === 401 && !noRedirect) {
     location.assign("/login");
     throw new ApiError(401, "not authenticated");
   }
   let data = null;
   try {
-    data = await res.json();
+    data = JSON.parse(text);
   } catch {
     data = null;
   }
-  if (!res.ok) {
-    const detail = data && typeof data.detail === "string" ? data.detail : `HTTP ${res.status}`;
-    throw new ApiError(res.status, detail);
-  }
+  if (status < 200 || status > 299) throw new ApiError(status, data && typeof data.detail === "string" ? data.detail : `HTTP ${status}`);
   return data;
+}
+
+/** Kirim isi file apa adanya. onProgress(teks, 0..1 atau null): pengiriman dari browser, sisanya kabar dari server. */
+export function upload(path, file, { headers = {}, signal, onProgress }) {
+  const job = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  let heard = false;
+  const off = live("progress", (d) => {
+    if (d.id !== job) return;
+    heard = true;
+    onProgress(d.text, d.total ? d.done / d.total : null);
+  });
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();   // fetch tidak memberi tahu progress pengiriman
+    xhr.open("POST", path);
+    for (const [k, v] of Object.entries({ ...headers, "Content-Type": "application/octet-stream", "X-Progress-Id": job })) xhr.setRequestHeader(k, v);
+    xhr.upload.addEventListener("progress", (ev) => { if (!heard && ev.lengthComputable) onProgress("Mengirim file", ev.loaded / ev.total); });
+    xhr.upload.addEventListener("load", () => { if (!heard) onProgress("Memproses file", null); });
+    xhr.addEventListener("load", () => {
+      try {
+        resolve(answer(xhr.status, xhr.responseText));
+      } catch (e) {
+        reject(e);
+      }
+    });
+    for (const name of ["error", "abort"]) xhr.addEventListener(name, () => reject(new Error(name)));
+    if (signal?.aborted) return reject(new Error("abort"));
+    signal?.addEventListener("abort", () => xhr.abort());
+    onProgress("Mengirim file", 0);
+    xhr.send(file);
+  }).finally(off);
+}
+
+// ---- kabar langsung (WebSocket) -----------------------------------------------------
+const listeners = new Map();   // jenis kabar -> Set fungsi
+
+/** Panggil fn(data) setiap ada kabar `type` dari server; mengembalikan fungsi untuk berhenti.
+ *  "sync": tersambung (lagi) atau ada kabar yang terlewat, jadi datanya perlu diambil ulang. */
+export function live(type, fn) {
+  if (!listeners.has(type)) listeners.set(type, new Set());
+  listeners.get(type).add(fn);
+  return () => listeners.get(type).delete(fn);
+}
+
+const CLOSE_UNAUTHORIZED = 4401;
+
+function connectLive(badge) {
+  let ws, delay = 1000, timer;
+  const tell = (type, data) => { for (const fn of [...(listeners.get(type) || [])]) fn(data); };
+  const paint = (on) => {
+    badge.classList.toggle("on", on);
+    badge.lastChild.textContent = on ? "Live" : "Menyambung…";
+  };
+  function open() {
+    clearTimeout(timer);
+    const mine = ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+    ws.addEventListener("message", (ev) => {
+      if (mine !== ws) return;
+      const msg = JSON.parse(ev.data);
+      if (msg.type === "ready") {
+        delay = 1000;
+        paint(true);
+      }
+      tell(msg.type === "ready" || msg.type === "resync" ? "sync" : msg.type, msg.data);
+    });
+    ws.addEventListener("close", (ev) => {
+      if (mine !== ws) return;
+      if (ev.code === CLOSE_UNAUTHORIZED) return location.assign("/login");
+      paint(false);
+      timer = setTimeout(open, delay);
+      delay = Math.min(delay * 2, 15000);
+    });
+  }
+  // iPhone memutus sambungan saat layar terkunci: sambung lagi begitu halaman dilihat
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && ws.readyState > WebSocket.OPEN) open(); });
+  open();
 }
 
 export const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -129,10 +200,12 @@ export function initShell() {
   document.body.classList.add("page-" + (here === "/" ? "summary" : here.slice(1)));
   const tabs = (cls, label) => el("nav", { class: cls, "aria-label": label },
     TABS.map(([href, label]) => el("a", { class: `tab${href === here ? " on" : ""}`, href, text: label })));
+  const badge = el("span", { class: "live", title: "Data diperbarui otomatis" }, el("i"), el("span", { text: "Menyambung…" }));
   host.replaceWith(el("header", { class: "nav", id: "nav" },
     el("span", { class: "brand", text: APP_NAME }),
     tabs("tabs", "Menu utama"),
-    el("div", { class: "nav-right" },
+    el("div", { class: "nav-right" }, badge,
       el("button", { class: "linkbtn", type: "button", text: "Logout", onclick: logout }))));
   document.body.append(tabs("bottom-nav", "Menu bawah"));
+  connectLive(badge);
 }

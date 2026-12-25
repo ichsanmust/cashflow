@@ -1,10 +1,12 @@
 // Transaksi: daftar satu bulan, form tambah/ubah, dan hapus dengan konfirmasi.
 import { amountText, formatRp, groupInput, MAX_AMOUNT, parseAmount, tooLarge, total } from "/static/money.js";
-import { api, ApiError, busy, el, errorText, initShell, loadError, MONTHS, wibNow } from "/static/shell.js";
+import { catchFiles, dropzone } from "/static/dropzone.js";
+import { api, ApiError, busy, el, errorText, initShell, live, loadError, MONTHS, upload, wibNow } from "/static/shell.js";
 
 const $ = (id) => document.getElementById(id);
 const asked = new URLSearchParams(location.search).get("month");
-const view = { month: /^20\d\d-(0[1-9]|1[0-2])$/.test(asked || "") ? asked : wibNow().slice(0, 7), token: 0 };
+const view = { month: /^20\d\d-(0[1-9]|1[0-2])$/.test(asked || "") ? asked : wibNow().slice(0, 7), token: 0,
+  data: null, zone: null };   // data null: daftar belum tampil; zone: area file di form Tambah yang terbuka
 
 const monthName = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 
@@ -51,13 +53,13 @@ function tile(label, value, cls) {
     el("span", { class: `cyc-tile-main num ${cls}`, text: formatRp(value) }));
 }
 
-function row(item) {
+function row(item, fresh) {
   const income = item.type === "in";
   const extra = item.deduction
     ? `Nilai ${formatRp(item.amount)} ${income ? "− potongan" : "+ admin"} ${formatRp(item.deduction)}` +
       (item.deduction_note ? ` (${item.deduction_note})` : "")
     : "";
-  return el("tr", {},
+  return el("tr", { class: fresh && "fresh" },
     el("td", { class: "desc" }, item.description, extra && el("span", { class: "sub", text: extra })),
     el("td", { class: "muted num", text: when(item.occurred_at) }),
     el("td", { class: "r amount" },
@@ -70,7 +72,7 @@ function row(item) {
                      onclick: () => confirmDelete(item) })));
 }
 
-function render(data) {
+function render(data, known = null) {
   $("totals").replaceChildren(el("div", { class: "cyc-tiles tx-tiles" }, tile("Masuk", data.totals.in, ""),
     tile("Keluar", data.totals.out, ""), tile("Sisa", data.totals.net, sign(data.totals.net))));
   if (!data.items.length) {
@@ -80,11 +82,25 @@ function render(data) {
   $("list").replaceChildren(el("table", { class: "table-blocks tx-table" },
     el("thead", {}, el("tr", {}, ["Keterangan", "Waktu", "Total", ""].map((h, i) =>
       el("th", { class: i > 1 ? "r" : "", text: h })))),
-    el("tbody", {}, data.items.map(row))));
+    el("tbody", {}, data.items.map((item) => row(item, known && !known.has(JSON.stringify(item)))))));
+}
+
+/** Ada kabar dari server: ganti daftarnya di tempat, dan tandai baris yang baru atau berubah. */
+async function refresh() {
+  if (!view.data) return load();
+  const token = ++view.token;
+  try {
+    const data = await api(`/api/transactions?month=${view.month}`);
+    if (token !== view.token || JSON.stringify(data) === JSON.stringify(view.data)) return;
+    const known = new Set(view.data.items.map((item) => JSON.stringify(item)));
+    view.data = data;
+    render(data, known);
+  } catch { /* daftar lama tetap tampil; dicoba lagi saat tersambung kembali */ }
 }
 
 async function load() {
   const token = ++view.token;
+  view.data = null;
   const month = view.month;
   $("month-name").textContent = monthName(month);
   $("prev").disabled = month <= "2000-01";
@@ -93,7 +109,9 @@ async function load() {
   $("list").replaceChildren(el("div", { class: "empty", text: "Memuat…" }));
   try {
     const data = await api(`/api/transactions?month=${month}`);
-    if (token === view.token) render(data);
+    if (token !== view.token) return;
+    view.data = data;
+    render(data);
   } catch (e) {
     if (token === view.token) loadError($("list"), e, load);
   }
@@ -125,7 +143,7 @@ function field(id, label, attrs) {
   return { input, label: text, node: el("div", { class: "field" }, text, input) };
 }
 
-const FILE_HINT = "Gambar atau PDF, maksimal 10 MB. File dibaca AI dan tidak disimpan.";
+const FILE_HINT = "JPG, PNG, WebP, atau PDF, maksimal 10 MB. Dibaca AI, tidak disimpan.";
 
 function openForm(item) {
   let type = item ? item.type : "out";
@@ -179,34 +197,37 @@ function openForm(item) {
     deduction.input.value = note.input.value = "";
     deduction.input.dispatchEvent(new Event("filled"));
   };
-  const file = field("f-file", "Isi dari struk (opsional)",
-    { type: "file", accept: "image/jpeg,image/png,image/webp,application/pdf" });
-  const fileMsg = el("span", { class: "hint", role: "status", text: FILE_HINT });
-  const fileErr = el("p", { class: "error", role: "alert" });
   const notes = el("ul", { class: "hint file-notes" });
-  file.node.append(fileMsg, fileErr, notes);
-  file.input.addEventListener("click", () => { file.input.value = ""; });   // file yang sama bisa dipilih lagi
-  file.input.addEventListener("change", async () => {
-    const chosen = file.input.files[0];
-    if (!chosen) return;
+  const unlock = () => { fields.inert = save.disabled = false; };
+  const zone = item ? null : dropzone({
+    id: "f-file", label: "Isi dari struk (opsional)", hint: FILE_HINT,
+    accept: "image/jpeg,image/png,image/webp,application/pdf",
+    onFile: readFile,
+    onCancel: () => {
+      reading?.abort();
+      reading = null;
+      zone.idle();
+      unlock();
+    },
+  });
+  zone?.node.append(notes);
+  async function readFile(chosen) {
     reading?.abort();
     const mine = reading = new AbortController();
-    const unlock = () => { fields.inert = save.disabled = false; };
     sourceHash = printed = senderFee = null;
     hints = [];
     clearAuto();
     refresh();
-    fileErr.textContent = "";
     if (chosen.size > MAX_FILE) {
-      fileErr.textContent = "File ini lebih dari 10 MB.";
-      fileMsg.textContent = FILE_HINT;
+      zone.fail("File ini lebih dari 10 MB.");
       unlock();
       return;
     }
-    fileMsg.textContent = "Membaca file… biasanya kurang dari satu menit.";
+    zone.start(chosen);
     fields.inert = save.disabled = true;
     try {
-      const r = await api("/api/receipt", { file: chosen, signal: mine.signal });
+      const r = await upload("/api/receipt", chosen, { signal: mine.signal,
+        onProgress: (text, ratio) => { if (mine === reading) zone.progress(text, ratio); } });
       if (mine !== reading) return;
       if (r.type || !picked) type = r.type;
       sourceHash = r.source_hash;
@@ -223,15 +244,14 @@ function openForm(item) {
       readOnce = true;
       err.textContent = "";
       refresh();
-      fileMsg.textContent = "Form sudah diisi dari file. Cek dulu, lalu tekan Simpan.";
+      zone.done("Form sudah diisi. Cek dulu, lalu tekan Simpan.");
     } catch (e) {
       if (mine !== reading) return;
-      fileErr.textContent = errorText(e);
-      fileMsg.textContent = FILE_HINT;
+      zone.fail(errorText(e));
     } finally {
       if (mine === reading) unlock();
     }
-  });
+  }
 
   const deducted = () => (deduction.input.value.trim() ? parseAmount(deduction.input.value) : 0);
   function refresh() {
@@ -280,7 +300,8 @@ function openForm(item) {
     }
     err.textContent = "";
     busy(save, "Menyimpan…", async () => {
-      cancel.disabled = file.input.disabled = true;
+      cancel.disabled = true;
+      if (zone) zone.input.disabled = true;
       try {
         const saved = await send(item ? `/api/transactions/${item.id}` : "/api/transactions", {
           method: item ? "PUT" : "POST",
@@ -300,7 +321,8 @@ function openForm(item) {
         if (at.input.value) go(at.input.value.slice(0, 7));   // bulan tempat transaksi itu akan muncul
         else load();
       } finally {
-        cancel.disabled = file.input.disabled = false;
+        cancel.disabled = false;
+        if (zone) zone.input.disabled = false;
       }
     });
   };
@@ -313,11 +335,16 @@ function openForm(item) {
   const form = el("form", { novalidate: true, onsubmit: submit },
     el("div", { class: "modal-body" },
       el("h4", { class: "modal-title", text: title }),
-      !item && file.node, fields, err),
+      zone?.node, fields, err),
     el("div", { class: "modal-actions" }, cancel, save));
   refresh();
   const box = openDialog("tx-modal", title, form);
-  box.addEventListener("close", () => reading?.abort());
+  view.zone = zone;
+  box.addEventListener("close", () => {
+    reading?.abort();
+    view.zone = null;
+  });
+  return zone;
 }
 
 function confirmDelete(item) {
@@ -353,5 +380,9 @@ $("add").addEventListener("click", () => openForm(null));
 $("prev").addEventListener("click", () => go(shift(view.month, -1)));
 $("next").addEventListener("click", () => go(shift(view.month, 1)));
 
+catchFiles({ zone: () => view.zone, open: () => openForm(null) });
+
+live("transactions", refresh);
+live("sync", refresh);
 initShell();
 load();

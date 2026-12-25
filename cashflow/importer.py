@@ -1,14 +1,17 @@
-"""Impor CSV dari spreadsheet lama. Rencana dihitung dulu tanpa menulis apa pun; mengimpor file yang sama lagi
+"""Impor CSV atau Excel dari spreadsheet lama. Rencana dihitung dulu tanpa menulis apa pun; mengimpor file yang sama lagi
 tidak menggandakan data."""
 from __future__ import annotations
 
 import csv
 import io
 import re
+import warnings
+import zipfile
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime, time
 
+from openpyxl import load_workbook
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -30,6 +33,11 @@ _FORM_TIME = ({"timestamp"}, {"stempel", "waktu"}, {"cap", "waktu"})
 _ORDERS = {"dmy": "hari/bulan", "mdy": "bulan/hari"}
 _FRACTION = re.compile(r"[.,]([0-9]{1,2})(?:[.,]-)?(?:\s*rupiah)?$", re.IGNORECASE)
 _TINY = 100
+MAX_ROWS = 100_000
+_MAX_UNZIPPED = 60 * 1024 * 1024   # file Excel adalah zip: yang kecil bisa mengembang sangat besar
+_MAX_COLS = 60
+_BATCH = 500
+_HEADER_ROWS = 10   # judul kolom dicari di baris-baris pertama sheet
 _CLOCK = r"(?:[T\s]+([0-9]{1,2})[:.]([0-9]{2})(?:[:.]([0-9]{2}))?\s*([ap]m)?)?"
 _DATE = re.compile(r"([0-9]{1,2})[/.-]([0-9]{1,2})[/.-]([0-9]{4}|[0-9]{2})" + _CLOCK, re.IGNORECASE)
 _ISO = re.compile(r"([0-9]{4})[/-]([0-9]{1,2})[/-]([0-9]{1,2})" + _CLOCK, re.IGNORECASE)
@@ -43,6 +51,22 @@ class ImportPlan:
     warnings: list[str] = field(default_factory=list)   # perlu dilihat pemilik sebelum mengimpor
 
 
+class Problem(ValueError):
+    """Pesannya ditujukan ke pemilik, berbeda dari ValueError milik openpyxl."""
+
+
+@dataclass
+class Table:
+    headers: list[str]
+    rows: list[tuple[int, list[str]]]   # nomor baris di spreadsheet, isi sel; baris kosong tidak ikut
+    sheets: list[str] = field(default_factory=list)   # hanya Excel
+    sheet: int = 0
+
+
+def _no_progress(text: str, done: int | None = None, total: int | None = None) -> None:
+    pass
+
+
 def read(text: str) -> tuple[list[str], list[list[str]]]:
     """Judul kolom dan baris data. Baris kosong tetap ada supaya nomor barisnya sama dengan di spreadsheet."""
     text = text.removeprefix("\ufeff")
@@ -54,6 +78,121 @@ def read(text: str) -> tuple[list[str], list[list[str]]]:
     if not rows or len(rows[0]) < 2:
         raise ValueError("Baris pertama harus berisi judul kolom, misalnya Waktu, Tipe, Keterangan, Nilai")
     return [clean(h) for h in rows[0]], rows[1:]
+
+
+def _limit(count: int) -> None:
+    if count > MAX_ROWS:
+        raise Problem(f"File berisi lebih dari {MAX_ROWS} baris. Pecah dulu menjadi beberapa file.")
+
+
+def from_csv(text: str) -> Table:
+    headers, rows = read(text)
+    _limit(len(rows))
+    return Table(headers, [(n, r) for n, r in enumerate(rows, 2) if any(c.strip() for c in r)])
+
+
+def _cell_text(cell) -> str:
+    """Isi sel sebagai teks yang tidak bisa salah baca: tanggal menjadi tahun-bulan-hari, angka tanpa pemisah."""
+    v = cell.value
+    if v is None:
+        return ""
+    if isinstance(v, datetime):
+        if v.time() == time() and "h" not in (cell.number_format or "").lower():   # sel tanggal saja, tanpa jam
+            return f"{v:%Y-%m-%d}"
+        return f"{v:%Y-%m-%d %H:%M:%S}"
+    if isinstance(v, date):
+        return f"{v:%Y-%m-%d}"
+    if isinstance(v, float):
+        return str(int(v)) if v.is_integer() else f"{v:.2f}"
+    return str(v)
+
+
+def _complete(headers: list[str]) -> bool:
+    found = guess_columns(headers)
+    return all(found[f] is not None for f in REQUIRED)
+
+
+def _header_row(ws) -> tuple[int, list[str], bool] | None:
+    """Nomor baris judul, isinya, dan apakah semua kolom wajib dikenali."""
+    first = None
+    for n, row in enumerate(ws.iter_rows(max_row=_HEADER_ROWS, max_col=_MAX_COLS), 1):
+        cells = [clean(_cell_text(c)) for c in row]
+        while cells and not cells[-1]:
+            cells.pop()
+        if len(cells) < 2:
+            continue
+        if _complete(cells):
+            return n, cells, True
+        first = first or (n, cells, False)
+    return first
+
+
+def from_excel(data: bytes, sheet: int | None = None, progress=_no_progress) -> Table:
+    """`sheet` kosong: sheet pertama yang judul kolomnya dikenali. Dibaca dari memori, tidak ditulis ke disk."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            if sum(i.file_size for i in z.infolist()) > _MAX_UNZIPPED:
+                raise Problem("Isi file Excel ini terlalu besar. Simpan sheet yang diperlukan saja, lalu coba lagi.")
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")   # fitur Excel yang tidak dipakai di sini
+            return _read_excel(data, sheet, progress)
+    except Problem:
+        raise
+    except Exception:   # openpyxl melempar bermacam-macam error untuk file rusak
+        raise ValueError(_BROKEN) from None
+
+
+_BROKEN = "File Excel ini tidak bisa dibaca. Simpan ulang sebagai .xlsx atau CSV, lalu coba lagi."
+_NO_HEADER = "Tidak ada sheet dengan judul kolom, misalnya Timestamp, Jumlah, Tipe, Keterangan"
+
+
+def _read_excel(data: bytes, sheet: int | None, progress) -> Table:
+    wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    try:
+        sheets = wb.worksheets
+        if sheet is not None and not 0 <= sheet < len(sheets):
+            raise Problem("Pilihan sheet tidak sesuai dengan file ini")
+        heads, sizes = {}, {}
+        for i, ws in enumerate(sheets):
+            if sheet in (None, i):
+                sizes[i] = ws.max_row
+                ws.reset_dimensions()   # ukuran yang tertulis di file bisa salah
+                heads[i] = _header_row(ws)
+        found = [i for i, h in heads.items() if h]
+        if not found:
+            raise Problem(_NO_HEADER)
+        at = next((i for i in found if heads[i][2]), found[0])
+        start, headers, _ = heads[at]
+        total = sizes[at] if sizes[at] and sizes[at] > start else None
+        rows = []
+        for n, row in enumerate(sheets[at].iter_rows(max_col=len(headers)), 1):   # kolom di luar judul tidak dibaca
+            if n % 200 == 0:
+                progress("Membaca file", min(n, total) if total else None, total)
+            if n <= start:
+                continue
+            cells = [_cell_text(c) for c in row]
+            if any(c.strip() for c in cells):
+                rows.append((n, cells))
+                _limit(len(rows))
+        return Table(headers, rows, [ws.title for ws in sheets], at)
+    finally:
+        wb.close()
+
+
+def open_file(data: bytes, sheet: int | None = None, progress=_no_progress) -> Table:
+    """CSV atau Excel, dikenali dari isinya, bukan dari nama filenya."""
+    if data.startswith(b"PK\x03\x04"):
+        return from_excel(data, sheet, progress)
+    if data.startswith(b"\xd0\xcf\x11\xe0"):
+        raise ValueError("File Excel lama (.xls) atau yang memakai password belum bisa dibaca. Simpan ulang sebagai .xlsx.")
+    if b"\0" in data[:4096]:
+        raise ValueError("File ini bukan CSV atau Excel (.xlsx)")
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise ValueError('File ini bukan UTF-8, jadi hurufnya bisa rusak. Simpan ulang sebagai "CSV UTF-8" '
+                         "atau .xlsx, lalu pilih lagi.") from None
+    return from_csv(text)
 
 
 def guess_columns(headers: list[str]) -> dict:
@@ -183,21 +322,20 @@ def _key(t) -> tuple:
     return (t.tx_type, t.occurred_ts, t.description, t.amount)
 
 
-def plan(s: Session, text: str, columns: dict, date_order: str) -> ImportPlan:
+def plan(s: Session, t: Table, columns: dict, date_order: str, progress=_no_progress) -> ImportPlan:
     if date_order not in ("dmy", "mdy"):
         raise ValueError("Pilih urutan tanggal: hari/bulan atau bulan/hari")
-    headers, rows = read(text)
-    _check_columns(headers, columns)
+    _check_columns(t.headers, columns)
     good, bad, dates, tiny = [], [], [], []
-    for number, row in enumerate(rows, 2):
-        if not any(c.strip() for c in row):
-            continue
+    for i, (number, row) in enumerate(t.rows, 1):
+        if i % 200 == 0 or i == len(t.rows):
+            progress("Memeriksa baris", i, len(t.rows))
 
         def cell(field: str) -> str:
             i = columns.get(field)
             return clean(row[i]) if i is not None and i < len(row) else ""
         dates.append((number, cell("time")))
-        if any(c.strip() for c in row[len(headers):]):   # "25,000" tanpa tanda kutip terbelah menjadi dua kolom
+        if any(c.strip() for c in row[len(t.headers):]):   # "25,000" tanpa tanda kutip terbelah menjadi dua kolom
             bad.append((number, "Jumlah kolom lebih banyak daripada judulnya"))
             continue
         tx, why = _row(cell, date_order)
@@ -227,10 +365,12 @@ def plan(s: Session, text: str, columns: dict, date_order: str) -> ImportPlan:
     return ImportPlan(ready, bad, len(good) - len(ready), warnings)
 
 
-def commit(s: Session, p: ImportPlan, now: int) -> int:
+def commit(s: Session, p: ImportPlan, now: int, progress=_no_progress) -> int:
     """Semua baris siap masuk sekaligus, atau tidak ada yang masuk."""
     try:
-        ledger.create_many(s, p.ready, now)
+        for i in range(0, len(p.ready), _BATCH):
+            ledger.create_many(s, p.ready[i:i + _BATCH], now)
+            progress("Menyimpan transaksi", min(i + _BATCH, len(p.ready)), len(p.ready))
         s.commit()
     except Exception:
         s.rollback()

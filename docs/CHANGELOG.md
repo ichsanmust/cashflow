@@ -34,6 +34,7 @@ git log --oneline -- cashflow/auth.py
 
 ### Fitur
 
+- Halaman diperbarui langsung lewat WebSocket, struk bisa diseret atau ditempel dengan progress, dan impor data lama menerima Excel (.xlsx) selain CSV. File yang diunggah tidak disimpan. Detail: [spec bagian 7 dan 8](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: belum
 - Halaman Setting disamakan dengan BTC AI Bot: isian terlipat, toggle hapus token dan chat ID, beberapa koneksi AI yang bisa dikelola, serta kartu koneksi aktif dan tes Telegram di kanan. Koneksi AI lama dipindah otomatis (migrasi 0005). Detail: [spec bagian 7](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: belum
 - Kartu bot punya tombol Pemasukan dan Pengeluaran (bukti transfer harus dipilih dulu), setting nama pemilik dihapus, dan form Tambah di web bisa diisi dari upload struk. Detail: [spec bagian 6 dan 7](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: belum
 - `47b4319..2e86b48` Versi pertama: struk, bukti transfer, atau slip gaji yang di-share ke bot Telegram (atau diketik) menjadi kartu yang baru tersimpan setelah ditekan Simpan; halaman Resume, Transaksi, dan Setting di web; setting dengan token dan API key terenkripsi; impor CSV data lama. Detail: [specs/2026-12-25-cashflow-design.md](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: belum

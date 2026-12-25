@@ -654,3 +654,54 @@ dialog.modal.tx-modal { overflow-y: auto; overscroll-behavior: contain; }
 .type-pills { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
 .tx-total { margin-bottom: 6px; }
 .tx-total .v { font-size: var(--fs-title); font-weight: 700; }
+
+/* ---- live: tanda sambungan WebSocket ---- */
+.live { display: inline-flex; align-items: center; gap: 7px; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); white-space: nowrap; }
+.live i { width: 7px; height: 7px; border-radius: 50%; background: var(--manage); }
+.live.on i { background: var(--up); box-shadow: 0 0 0 3px var(--up-soft); }
+tr.fresh td { animation: fresh 2.4s var(--ease); }
+@keyframes fresh { from { background: rgba(29, 155, 240, 0.28); } to { background: transparent; } }
+
+/* ---- area file (dropzone.js) ---- */
+.drop {
+  position: relative; display: flex; align-items: center; gap: 14px; min-height: 92px; padding: 16px;
+  background: var(--card); border: 1.5px dashed var(--line-strong); border-radius: var(--radius-sm);
+  transition: border-color 150ms var(--ease), background-color 150ms var(--ease), box-shadow 150ms var(--ease);
+}
+.drop:hover { background: var(--surface); }
+.drop:focus-within, .drop.over { border-color: var(--accent); }
+.drop.over { background: rgba(29, 155, 240, 0.1); box-shadow: 0 0 0 4px rgba(29, 155, 240, 0.14); }
+.drop[data-state="busy"], .drop[data-state="done"] { border-style: solid; }
+.drop[data-state="done"] { border-color: rgba(0, 186, 124, 0.5); }
+.drop.over[data-state] { border-color: var(--accent); }
+.field .drop .drop-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.field .drop .drop-input:disabled { opacity: 0; cursor: default; }
+.drop-thumb {
+  flex: none; display: grid; place-items: center; width: 48px; height: 48px; overflow: hidden;
+  border-radius: 12px; background: var(--surface-hover); color: var(--accent);
+}
+.drop-thumb svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.drop.over .drop-thumb svg { transform: translateY(-3px); }
+.drop-thumb svg { transition: transform 150ms var(--ease); }
+.drop-thumb canvas { width: 100%; height: 100%; }
+.drop[data-state="done"] .drop-thumb { color: var(--up); }
+.drop-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.drop-title { font-size: var(--fs-base); font-weight: 600; overflow-wrap: anywhere; }
+.drop-sub { color: var(--muted); font-size: var(--fs-xs); }
+.drop[data-state="done"] .drop-sub { color: var(--up); }
+.drop-cancel { position: relative; flex: none; }   /* di atas input yang menutupi seluruh area */
+.with-touch { display: none; }
+@media (hover: none) and (pointer: coarse) { .with-mouse { display: none; } .with-touch { display: inline; } }
+.prog { width: 100%; margin-top: 5px; }
+.prog-line { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; color: var(--text-soft); font-size: var(--fs-xs); }
+.prog-bar { height: 5px; overflow: hidden; border-radius: 999px; background: var(--line); }
+.prog-bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--accent); transition: width 180ms linear; }
+.prog-bar.wait i { width: 35%; transition: none; animation: slide 1.3s ease-in-out infinite; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) { .prog-bar.wait i { width: 100%; opacity: .5; animation: none !important; } }
+#commit-bar { flex: 1 1 200px; }
+body.dropping::after {
+  content: "Lepas untuk menambah transaksi dari file ini"; position: fixed; inset: 12px; z-index: 50; pointer-events: none;
+  display: grid; place-items: center; padding: 20px; text-align: center; font-size: 18px; font-weight: 700;
+  background: rgba(0, 0, 0, 0.82); border: 2px dashed var(--accent); border-radius: var(--radius);
+}

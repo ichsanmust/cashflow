@@ -143,9 +143,16 @@ Daftar satu bulan, terbaru di atas, dengan total bulan itu. Ada tombol tambah (f
 
 Token, chat ID, dan API key tidak pernah dikirim balik ke browser. Token dan API key disimpan terenkripsi.
 
+### Data langsung dan upload (ditambahkan 2026-12-25)
+
+- **WebSocket `/ws`:** halaman yang terbuka memperbarui diri setiap ada transaksi baru, diubah, atau dihapus, dari web, bot, maupun impor; status bot di Setting juga langsung berubah. Isi kabarnya hanya tanda dan progress; data tetap diambil lewat API yang memeriksa login. Terputus: menyambung sendiri, lalu mengambil data terbaru.
+- **Area file:** klik, seret, atau tempel (Ctrl/Cmd+V). Di halaman Transaksi, file yang diseret atau ditempel tanpa membuka form langsung membuka form Tambah.
+- **Progress:** pengiriman file, tahap baca AI (lamanya tidak bisa diperkirakan, jadi yang tampil detik berjalan), dan jumlah baris impor.
+- **File tidak disimpan:** struk dan file impor hanya ada di memori selama diproses.
+
 ## 8. Impor data lama **[U]**
 
-Pemilik mengekspor spreadsheet sebagai CSV dan mengunggahnya di Setting. Halaman menampilkan pratinjau, pencocokan kolom, pilihan format tanggal (hari/bulan atau bulan/hari), jumlah baris yang siap, dan baris yang bermasalah beserta alasannya. Data baru masuk setelah pemilik menekan **Impor**.
+Pemilik mengunduh spreadsheet sebagai Excel (.xlsx) atau CSV dan mengunggahnya di Setting; bila Excel-nya punya beberapa sheet, sheet yang judul kolomnya cocok dipilih otomatis dan bisa diganti. File hanya diproses di memori dan tidak disimpan. Halaman menampilkan pratinjau, pencocokan kolom, pilihan format tanggal (hari/bulan atau bulan/hari), jumlah baris yang siap, dan baris yang bermasalah beserta alasannya. Data baru masuk setelah pemilik menekan **Impor**.
 
 Baris bermasalah dilewati dan dilaporkan. Baris yang sudah ada di database dengan waktu, tipe, keterangan, dan nilai yang sama juga dilewati, jadi file aman diunggah ulang. Baris kembar di dalam file yang sama tetap masuk semua.
 

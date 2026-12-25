@@ -1,11 +1,11 @@
 // Resume: total setahun, chart batang Masuk vs Keluar per bulan, dan tabel bulan yang punya data.
 import { formatRp, shortRp } from "/static/money.js";
-import { api, el, initShell, loadError, MONTHS, wibNow } from "/static/shell.js";
+import { api, el, initShell, live, loadError, MONTHS, wibNow } from "/static/shell.js";
 
 const $ = (id) => document.getElementById(id);
 const thisYear = Number(wibNow().slice(0, 4));
 const asked = new URLSearchParams(location.search).get("year");
-const view = { year: /^20\d\d$/.test(asked || "") ? Number(asked) : thisYear, data: null, token: 0 };
+const view = { year: /^20\d\d$/.test(asked || "") ? Number(asked) : thisYear, data: null, token: 0 };   // data null: angka belum tampil
 
 function svg(tag, attrs = {}, ...children) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -129,6 +129,18 @@ function render() {
   renderChart();
 }
 
+/** Ada kabar dari server: ganti angkanya di tempat, tanpa mengosongkan halaman dulu. */
+async function refresh() {
+  if (!view.data) return load();
+  const token = ++view.token;
+  try {
+    const data = await api(`/api/summary?year=${view.year}`);
+    if (token !== view.token || JSON.stringify(data) === JSON.stringify(view.data)) return;
+    view.data = data;
+    render();
+  } catch { /* angka lama tetap tampil; dicoba lagi saat tersambung kembali */ }
+}
+
 async function load() {
   const token = ++view.token;
   // angka tahun sebelumnya tidak boleh tampil di bawah tahun yang baru dipilih
@@ -160,5 +172,7 @@ new ResizeObserver(([entry]) => {
   if (w && w !== lastWidth) { lastWidth = w; renderChart(); }
 }).observe($("chart"));
 
+live("transactions", refresh);
+live("sync", refresh);
 initShell();
 load();

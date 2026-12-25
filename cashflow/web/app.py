@@ -7,9 +7,11 @@ from pathlib import Path
 from fastapi import Depends, FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.orm import sessionmaker
 
 from cashflow.auth import IpLimiter, require_user
-from cashflow.web import api, import_api, ledger_api, receipt_api
+from cashflow.events import Hub, watch
+from cashflow.web import api, import_api, ledger_api, receipt_api, ws
 
 STATIC = Path(__file__).resolve().parent / "static"
 APP_NAME = "Cashflow"
@@ -76,6 +78,11 @@ def create_app(session_factory, env, poller=None) -> FastAPI:
     app.state.session_factory = session_factory
     app.state.env = env
     app.state.poller = poller
+    app.state.hub = hub = Hub()
+    if isinstance(session_factory, sessionmaker):
+        watch(session_factory, hub)
+    if poller is not None:
+        poller.on_change = lambda: hub.publish("bot", poller.status())
     app.state.login_limiter = IpLimiter()  # failed /api/login and /api/password per client IP
     app.state.diag_last = {}  # waktu tes koneksi terakhir, untuk jeda antar tes
 
@@ -88,5 +95,6 @@ def create_app(session_factory, env, poller=None) -> FastAPI:
     app.include_router(ledger_api.router)
     app.include_router(import_api.router)
     app.include_router(receipt_api.router)
+    app.include_router(ws.router)
     app.add_middleware(SecurityHeaders, hsts=env.cookie_secure)
     return app

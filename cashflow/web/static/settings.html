@@ -74,20 +74,16 @@
       </section>
 
       <details class="section" id="import-box">
-        <summary class="section-head"><h3>Impor data lama</h3><span class="aside">file CSV</span></summary>
+        <summary class="section-head"><h3>Impor data lama</h3><span class="aside">Excel atau CSV</span></summary>
         <form class="sec-body" id="import-form" novalidate>
-          <div class="field">
-            <label for="import-file">File CSV dari spreadsheet (maksimal 4 MB)</label>
-            <input id="import-file" type="file" accept=".csv,text/csv">
-            <span class="hint">Belum ada yang disimpan sebelum tombol Impor ditekan.</span>
-          </div>
-          <p class="error" id="import-error" role="alert"></p>
+          <div id="import-zone"></div>
           <p class="note" id="import-msg" role="status"></p>
           <div id="import-preview" hidden>
             <div class="form-grid" id="import-columns"></div>
             <div id="import-result"></div>
             <div class="actions">
               <button class="btn primary" type="submit" id="import-commit" disabled>Impor 0 transaksi</button>
+              <div id="commit-bar"></div>
               <p class="error" id="commit-error" role="alert"></p>
             </div>
           </div>

@@ -14,8 +14,10 @@ database/init/*
 !database/init/*_schema.sql
 !database/init/.gitkeep
 *.sql.gz
-# data keuangan pribadi: CSV transaksi, gambar struk, slip gaji
+# data keuangan pribadi: CSV dan Excel transaksi, gambar struk, slip gaji
 *.csv
+*.xlsx
+*.xls
 *.pdf
 *.jpg
 *.jpeg

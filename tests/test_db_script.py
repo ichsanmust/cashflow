@@ -83,7 +83,7 @@ def test_full_dump_is_ignored_by_git_and_schema_is_not():
     assert not ignored("database/update/2026-12-22_0905_x.sql")
 
 
-@pytest.mark.parametrize("path", ["data/secret.key", "data.csv", "slip.pdf", "struk.jpg", "struk.jpeg",
+@pytest.mark.parametrize("path", ["data/secret.key", "data.csv", "data.xlsx", "data.xls", "slip.pdf", "struk.jpg", "struk.jpeg",
                                   "struk.png", "struk.heic", "struk.webp", ".env"])
 def test_private_files_are_ignored_by_git(path):
     assert subprocess.run(["git", "check-ignore", "-q", "--no-index", path], cwd=ROOT).returncode == 0

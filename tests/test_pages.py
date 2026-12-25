@@ -54,5 +54,5 @@ def test_settings_side_column_rules_cannot_match_the_main_column():
 
 def test_settings_page_checks_the_same_size_limit_as_the_server():
     js = (STATIC / "settings.js").read_text()
-    found = re.search(r"const MAX_BODY = ([\d *]+);", js)
+    found = re.search(r"const MAX_IMPORT = ([\d *]+);", js)
     assert found and eval(found[1]) == import_api.MAX_BODY

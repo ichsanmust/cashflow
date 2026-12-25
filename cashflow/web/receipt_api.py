@@ -9,6 +9,7 @@ from starlette.requests import ClientDisconnect
 
 from cashflow import drafts
 from cashflow.ai import connections, images, receipt
+from cashflow.events import Progress
 from cashflow.models import Draft
 from cashflow.timeutil import wib_datetime
 from cashflow.web.api import _now, mutating
@@ -33,8 +34,11 @@ async def _file(request: Request) -> bytes:
 async def post_receipt(request: Request):
     """Isi permintaan: file gambar atau PDF apa adanya."""
     data, now = await _file(request), _now()
+    progress = Progress(request.app.state.hub, request.headers.get("x-progress-id"))
     try:
+        progress("Menyiapkan gambar")
         parts = await asyncio.to_thread(images.prepare, data)
+        progress("AI sedang membaca")
         r = await connections.read_active(request.app.state.session_factory, parts, now)
     except images.Unsupported as e:
         raise HTTPException(422, str(e)) from None
