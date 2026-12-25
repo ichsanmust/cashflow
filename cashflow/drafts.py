@@ -68,17 +68,23 @@ def _move(s: Session, draft_id: int, before: tuple[str, ...], after: str) -> boo
     return moved.rowcount == 1
 
 
+def take(d: Draft, r: Receipt, source_hash: str) -> None:
+    """Isian hasil baca AI. Dipakai juga oleh form web, dengan Draft yang tidak masuk database."""
+    d.source_hash = source_hash
+    d.tx_type = r.tx_type   # None: pemilik harus memilih dulu
+    d.time_guessed = r.occurred_ts is None
+    d.occurred_ts = d.created_ts if r.occurred_ts is None else r.occurred_ts
+    d.description = d.caption or r.description
+    d.amount, d.deduction, d.deduction_note = r.amount, r.deduction, r.deduction_note
+    d.printed_total = r.printed_total
+
+
 def fill(s: Session, d: Draft, r: Receipt, source_hash: str) -> None:
     """Hasil baca AI masuk ke draf. Diabaikan bila draf sudah tidak menunggu dibaca."""
     if _move(s, d.id, ("reading",), "open"):
         s.refresh(d)
-        d.source_hash, d.undelivered = source_hash, True
-        d.tx_type = r.tx_type or "out"
-        d.time_guessed = r.occurred_ts is None
-        d.occurred_ts = d.created_ts if r.occurred_ts is None else r.occurred_ts
-        d.description = d.caption or r.description
-        d.amount, d.deduction, d.deduction_note = r.amount, r.deduction, r.deduction_note
-        d.printed_total = r.printed_total
+        take(d, r, source_hash)
+        d.undelivered = True
     s.commit()
     s.refresh(d)
 
@@ -110,23 +116,26 @@ def _tx(d: Draft) -> TxInput:
 
 def problems(d: Draft) -> list[str]:
     """Yang menghalangi simpan."""
+    out = ["Pilih Pemasukan atau Pengeluaran"] if d.tx_type is None else []
     if d.amount is None:
-        return ["Nilai belum terbaca"]
-    return ledger.validate(_tx(d))
+        out.append("Nilai belum terbaca")
+    return out or ledger.validate(_tx(d))
 
 
 def warnings(s: Session, d: Draft) -> list[str]:
     """Yang perlu dicek pemilik, tetapi tidak menghalangi simpan."""
     out = []
     if d.time_guessed:
-        out.append("Waktu tidak terbaca, dipakai waktu pesan")
-    if d.amount is not None and d.printed_total is not None:
+        out.append("Waktu tidak terbaca, dipakai waktu kirim")
+    if None not in (d.tx_type, d.amount, d.printed_total):
         counted = total(d.tx_type, d.amount, d.deduction)
         if d.printed_total != counted:
             out.append(f"Total di struk {format_rp(d.printed_total)}, hitungan {format_rp(counted)}")
     day = wib_ts(wib_datetime(d.occurred_ts).replace(hour=0, minute=0, second=0))
-    same = ((Transaction.tx_type == d.tx_type) & (Transaction.amount == d.amount)
-            & (Transaction.occurred_ts >= day) & (Transaction.occurred_ts < day + 86400))
+    same = ((Transaction.amount == d.amount) & (Transaction.occurred_ts >= day)
+            & (Transaction.occurred_ts < day + 86400))
+    if d.tx_type is not None:
+        same &= Transaction.tx_type == d.tx_type
     if d.source_hash:
         same = or_(same, Transaction.source_hash == d.source_hash)
     t = s.scalar(select(Transaction).where(same).order_by(Transaction.id.desc()).limit(1))

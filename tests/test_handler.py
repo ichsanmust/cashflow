@@ -186,16 +186,15 @@ async def test_edit_amount(bot):
     await bot.tap(1000, "Nilai")
     assert "Ketik nilainya" in bot.tg.chat[1000][0]
     await bot.text("30rb")
-    assert "Rp 30.000" in bot.tg.chat[1000][0] and [t for t, _ in bot.tg.chat[1000][1][0]] == ["Simpan", "Ubah", "Batal"]
+    assert "Rp 30.000" in bot.tg.chat[1000][0] and [t for t, _ in bot.tg.chat[1000][1][1]] == ["Simpan", "Ubah", "Batal"]
     assert bot.rows(Draft)[0].amount == 30_000 and len(bot.tg.chat) == 1
 
 
 async def test_change_type_twice_by_double_tap_stays_changed(bot):
     await bot.text("keluar 25rb kopi")
-    await bot.tap(1000, "Ubah")
     await bot.press(1000, "d:1:type:in")
     await bot.press(1000, "d:1:type:in")
-    assert bot.rows(Draft)[0].tx_type == "in" and "Jadikan Pengeluaran" in str(bot.tg.chat[1000][1])
+    assert bot.rows(Draft)[0].tx_type == "in" and "✓ Pemasukan" in str(bot.tg.chat[1000][1])
 
 
 async def test_typed_time_uses_the_time_of_typing(bot):
@@ -242,7 +241,7 @@ async def test_heic_file_explained(bot):
     bot.tg.files["h"] = b"\x00\x00\x00\x18ftypheic" + b"\x00" * 60
     await bot.h.handle(bot.msg(document={"file_id": "h", "file_size": 70}))
     await bot.h.process_reading()
-    assert "kirim sebagai foto" in bot.tg.last and bot.rows(Draft)[0].status == "failed"
+    assert "sebagai foto" in bot.tg.last and bot.rows(Draft)[0].status == "failed"
 
 
 async def test_big_file_refused_before_download(bot):
@@ -480,3 +479,16 @@ async def test_cancel_is_not_hidden_by_a_database_error(bot, monkeypatch):
     monkeypatch.setattr(handler_module.asyncio, "to_thread", cancelled)
     with pytest.raises(asyncio.CancelledError):
         await bot.photo()
+
+
+async def test_transfer_is_saved_only_after_choosing_the_type(session_factory, bot):
+    async def transfer(st, images, now):
+        return Receipt(None, NOW - 60, "Transfer dari A ke B", 50_000, 0, None, 50_000)
+    bot.h._read = transfer
+    await bot.photo()
+    assert "Simpan" not in str(bot.tg.chat[1000][1])
+    await bot.press(1000, "d:1:save")
+    assert bot.rows(Transaction) == []
+    await bot.tap(1000, "Pemasukan")
+    await bot.tap(1000, "Simpan")
+    assert [(t.tx_type, t.amount) for t in bot.rows(Transaction)] == [("in", 50_000)]

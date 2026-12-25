@@ -19,8 +19,8 @@ def test_card_text():
     text, buttons = render(draft(), [], [])
     assert text == ("Pemasukan\nWaktu      : 25 Des 2026, 09:00\nKeterangan : Gaji Desember\n"
                     "Nilai      : Rp 1.000.000\nPotongan   : Rp 30.000 (pajak)\nTotal      : Rp 970.000")
-    assert labels(buttons) == [["Simpan", "Ubah", "Batal"]]
-    assert [data for _, data in buttons[0]] == ["d:7:save", "d:7:edit", "d:7:cancel"]
+    assert labels(buttons) == [["✓ Pemasukan", "Pengeluaran"], ["Simpan", "Ubah", "Batal"]]
+    assert [data for _, data in buttons[1]] == ["d:7:save", "d:7:edit", "d:7:cancel"]
 
 
 def test_expense_card():
@@ -34,12 +34,12 @@ def test_no_save_button_when_incomplete():
     text, buttons = render(draft(amount=None, deduction=0), [], ["Nilai belum terbaca"])
     assert "Nilai      : belum terbaca" in text and "Total" not in text
     assert "Belum bisa disimpan:\n- Nilai belum terbaca" in text
-    assert labels(buttons) == [["Ubah", "Batal"]]
+    assert labels(buttons) == [["✓ Pemasukan", "Pengeluaran"], ["Ubah", "Batal"]]
 
 
 def test_warnings_shown():
     text, buttons = render(draft(), ["satu", "dua"], [])
-    assert text.endswith("Perlu dicek:\n- satu\n- dua") and "Simpan" in labels(buttons)[0]
+    assert text.endswith("Perlu dicek:\n- satu\n- dua") and "Simpan" in labels(buttons)[1]
 
 
 def test_finished_card_has_no_buttons():
@@ -50,7 +50,14 @@ def test_finished_card_has_no_buttons():
 
 def test_edit_menu_and_prompt():
     text, buttons = render_menu(draft())
-    assert labels(buttons) == [["Jadikan Pengeluaran"], ["Waktu", "Keterangan"], ["Nilai", "Potongan"], ["Kembali"]]
-    assert buttons[0][0][1] == "d:7:type:out" and buttons[2][0][1] == "d:7:f:amount"
+    assert labels(buttons) == [["Waktu", "Keterangan"], ["Nilai", "Potongan"], ["Kembali"]]
+    assert buttons[1][0][1] == "d:7:f:amount"
     text, buttons = render_prompt(draft(tx_type="out", editing="deduction"))
     assert "Ketik admin." in text and labels(buttons) == [["Kembali"]]
+
+
+def test_card_asks_for_the_type():
+    text, buttons = render(draft(tx_type=None), [], ["Pilih Pemasukan atau Pengeluaran"])
+    assert text.startswith("Pemasukan atau pengeluaran?\n") and "Total" not in text
+    assert labels(buttons) == [["Pemasukan", "Pengeluaran"], ["Ubah", "Batal"]]
+    assert [data for _, data in buttons[0]] == ["d:7:type:in", "d:7:type:out"]

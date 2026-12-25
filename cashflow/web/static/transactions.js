@@ -19,6 +19,7 @@ const when = (at) => `${Number(at.slice(8, 10))} ${MONTHS[Number(at.slice(5, 7))
 const sign = (n) => (n < 0 ? "down" : n > 0 ? "up" : "");
 
 const SAVE_TIMEOUT_MS = 20000;
+const MAX_FILE = 10 * 1024 * 1024;   // sama dengan batas server
 const GONE = "Transaksi itu sudah tidak ada. Daftar dimuat ulang.";
 
 /** Permintaan yang mengubah data, dengan batas waktu supaya dialog tidak terkunci selamanya. */
@@ -124,6 +125,8 @@ function field(id, label, attrs) {
   return { input, label: text, node: el("div", { class: "field" }, text, input) };
 }
 
+const FILE_HINT = "Gambar atau PDF, maksimal 10 MB. File dibaca AI dan tidak disimpan.";
+
 function openForm(item) {
   let type = item ? item.type : "out";
   const at = field("f-at", "Waktu (WIB)", { type: "datetime-local", min: "2000-01-01T00:00", max: "2099-12-31T23:59" });
@@ -147,6 +150,52 @@ function openForm(item) {
     el("button", { class: "pill", type: "button", "data-type": value, text,
                    onclick: () => { type = value; refresh(); } }));
 
+  // ---- isi dari file (hanya saat menambah): AI mengisi form, pemilik yang menyimpan
+  let sourceHash = null, reading = 0;
+  const file = field("f-file", "Isi dari struk (opsional)",
+    { type: "file", accept: "image/jpeg,image/png,image/webp,application/pdf" });
+  const fileMsg = el("span", { class: "hint", role: "status", text: FILE_HINT });
+  const fileErr = el("p", { class: "error", role: "alert" });
+  const notes = el("ul", { class: "hint file-notes" });
+  file.node.append(fileMsg, fileErr, notes);
+  file.input.addEventListener("click", () => { file.input.value = ""; });   // file yang sama bisa dipilih lagi
+  file.input.addEventListener("change", async () => {
+    const chosen = file.input.files[0];
+    if (!chosen) return;
+    const token = ++reading;
+    fileErr.textContent = "";
+    notes.replaceChildren();
+    if (chosen.size > MAX_FILE) {
+      fileErr.textContent = "File ini lebih dari 10 MB.";
+      fileMsg.textContent = FILE_HINT;
+      return;
+    }
+    fileMsg.textContent = "Membaca file… bisa sampai satu menit.";
+    fields.inert = save.disabled = true;
+    try {
+      const r = await api("/api/receipt", { file: chosen });
+      if (token !== reading) return;
+      type = r.type;
+      sourceHash = r.source_hash;
+      at.input.value = r.occurred_at;
+      desc.input.value = r.description;
+      amount.input.value = r.amount ? amountText(r.amount) : "";
+      deduction.input.value = r.deduction ? amountText(r.deduction) : "";
+      note.input.value = r.deduction_note || "";
+      for (const f of [amount, deduction]) f.input.dispatchEvent(new Event("filled"));
+      err.textContent = "";
+      refresh();
+      fileMsg.textContent = "Form sudah diisi dari file. Cek dulu, lalu tekan Simpan.";
+      notes.replaceChildren(...r.notes.map((text) => el("li", { text })));
+    } catch (e) {
+      if (token !== reading) return;
+      fileErr.textContent = errorText(e);
+      fileMsg.textContent = FILE_HINT;
+    } finally {
+      if (token === reading) fields.inert = save.disabled = false;
+    }
+  });
+
   const deducted = () => (deduction.input.value.trim() ? parseAmount(deduction.input.value) : 0);
   function refresh() {
     for (const p of pills) {
@@ -160,10 +209,11 @@ function openForm(item) {
     // catatan tanpa potongan tidak disimpan, jadi kotaknya baru aktif setelah ada potongan
     note.input.disabled = !(d > 0);
     noteHint.textContent = d > 0 ? "" : `Isi ${type === "in" ? "potongan" : "admin / tambahan"} dulu.`;
-    sum.textContent = a === null || d === null ? "—" : formatRp(total(type, a, d));
+    sum.textContent = type === null || a === null || d === null ? "—" : formatRp(total(type, a, d));
   }
   for (const f of [amount, deduction]) {
     let before = f.input.value;
+    f.input.addEventListener("filled", () => { before = f.input.value; });
     f.input.addEventListener("input", (ev) => {
       groupInput(f.input, ev, before);
       before = f.input.value;
@@ -183,6 +233,10 @@ function openForm(item) {
         : `${name} tidak dikenali. Contoh: 25000 atau 25.000`;
       return;
     }
+    if (type === null) {
+      err.textContent = "Pilih Pengeluaran atau Pemasukan dulu.";
+      return;
+    }
     err.textContent = "";
     busy(save, "Menyimpan…", async () => {
       cancel.disabled = true;
@@ -190,7 +244,7 @@ function openForm(item) {
         const saved = await send(item ? `/api/transactions/${item.id}` : "/api/transactions", {
           method: item ? "PUT" : "POST",
           body: { type, occurred_at: at.input.value.slice(0, 16), description: desc.input.value, amount: a,
-                  deduction: d, deduction_note: note.input.value },
+                  deduction: d, deduction_note: note.input.value, ...(sourceHash && { source_hash: sourceHash }) },
         });
         box.close();
         go(saved.occurred_at.slice(0, 7));   // tampilkan bulan tempat transaksinya berada
@@ -211,13 +265,14 @@ function openForm(item) {
   };
 
   const title = item ? "Ubah transaksi" : "Tambah transaksi";
+  const fields = el("div", { class: "tx-fields" },
+    el("div", { class: "type-pills", role: "group", "aria-label": "Tipe" }, pills),
+    at.node, desc.node, amount.node, deduction.node, note.node,
+    el("div", { class: "kv tx-total" }, el("span", { class: "k", text: "Total" }), sum));
   const form = el("form", { novalidate: true, onsubmit: submit },
     el("div", { class: "modal-body" },
       el("h4", { class: "modal-title", text: title }),
-      el("div", { class: "type-pills", role: "group", "aria-label": "Tipe" }, pills),
-      at.node, desc.node, amount.node, deduction.node, note.node,
-      el("div", { class: "kv tx-total" }, el("span", { class: "k", text: "Total" }), sum),
-      err),
+      !item && file.node, fields, err),
     el("div", { class: "modal-actions" }, cancel, save));
   refresh();
   const box = openDialog("tx-modal", title, form);

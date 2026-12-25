@@ -83,7 +83,7 @@ Membuat `.env` dari `.env.example` (**tidak menimpa** `.env` yang sudah ada) den
 
 ## Tahap 3: Telegram dan AI (pemilik)
 
-Tidak ada yang perlu diisi di `.env`. Token bot, chat ID, koneksi AI, dan nama pemilik rekening diisi di halaman **Setting** setelah aplikasi jalan (Tahap 7).
+Tidak ada yang perlu diisi di `.env`. Token bot, chat ID, dan koneksi AI diisi di halaman **Setting** setelah aplikasi jalan (Tahap 7).
 
 Agent mengecek isi `.env` tanpa membuka nilainya:
 
@@ -171,7 +171,7 @@ Sehat bila `"status":"ok"` dan `"db":true`. Pemilik membuka `http://127.0.0.1:80
 1. Buat bot **baru** di @BotFather (bukan token bot app BTC), isi tokennya, nyalakan **Bot aktif**, lalu **Simpan**.
 2. Kirim `/start` ke bot itu; bot membalas chat ID. Salin ke isian chat ID, **Simpan**, lalu tekan **Tes kirim Telegram**.
 3. Isi koneksi AI, **Simpan**, lalu tekan **Tes baca gambar**.
-4. Isi nama pemilik rekening dan **Simpan**, lalu share satu struk ke bot dan cek kartunya.
+4. Share satu struk ke bot dan cek kartunya.
 
 ---
 

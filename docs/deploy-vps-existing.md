@@ -325,7 +325,7 @@ sudo tee -a /etc/caddy/Caddyfile >/dev/null <<CADDY
 cash.${IP_VPS}.sslip.io {
     encode gzip
     request_body {
-        max_size 5MB
+        max_size 11MB
     }
     reverse_proxy 127.0.0.1:${PORT}
 }
@@ -334,7 +334,7 @@ fi
 sudo caddy validate --config /etc/caddy/Caddyfile
 ```
 
-`max_size 5MB` diperlukan untuk impor CSV data lama (file paling besar 4 MB).
+`max_size 11MB` diperlukan untuk upload struk di web (paling besar 10 MB) dan impor CSV data lama (paling besar 4 MB).
 
 Hanya bila `validate` berhasil (`Valid configuration`):
 
@@ -367,7 +367,7 @@ Pemilik lalu membuka `https://cash.<IP_VPS>.sslip.io`, login, dan di **Setting**
 1. Token bot (bot **baru** dari @BotFather, bukan token app BTC), nyalakan **Bot aktif**, lalu **Simpan**. Bot di Mac harus sudah mati: satu token tidak bisa dibaca dua aplikasi.
 2. Kirim `/start` ke bot, salin chat ID ke Setting, **Simpan**, tekan **Tes kirim Telegram**.
 3. Koneksi AI, **Simpan**, lalu **Tes baca gambar**.
-4. Nama pemilik rekening. Data lama dari spreadsheet bisa diimpor sebagai CSV (paling besar 4 MB) di halaman yang sama.
+4. Data lama dari spreadsheet bisa diimpor sebagai CSV (paling besar 4 MB) di halaman yang sama.
 5. Share satu struk ke bot dan cek kartunya.
 
 Sesudah token dan API key tersimpan, pemilik mem-backup kunci enkripsi (Tahap 8).
@@ -531,6 +531,6 @@ Lewati bila `swapon --show` sudah menampilkan swap.
 | Setting: kunci enkripsi tidak bisa dibuat | folder `data/` belum ada atau bukan milik `cashflow` | `sudo install -d -m 700 -o cashflow -g cashflow /opt/cashflow/data`, restart cashflow |
 | Setting minta token / API key diisi ulang | database diimpor tanpa `data/secret.key` pasangannya | pindahkan file kunci (Tahap 2), atau isi ulang |
 | Status bot: token sedang dipakai app lain | token yang sama masih aktif di Mac atau app lain | matikan **Bot aktif** di Mac; pakai bot sendiri, bukan token app BTC |
-| Upload impor ditolak (413) | `max_size` di blok cashflow kurang dari 5MB, atau file lebih dari 4 MB | perbaiki blok cashflow, atau pecah file CSV |
+| Upload ditolak (413) | `max_size` di blok cashflow kurang dari 11MB, struk lebih dari 10 MB, atau CSV lebih dari 4 MB | perbaiki blok cashflow, atau pecah file CSV |
 | Service mati dengan `oom-kill` | batas memori 512 MB terlampaui | `journalctl -u cashflow -n 100 --no-pager`; laporkan ke pemilik |
 | Server melambat / OOM | RAM habis untuk semua aplikasi + MySQL | `free -h`; tambah swap (Lampiran A) atau naikkan RAM VPS |

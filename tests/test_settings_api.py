@@ -27,10 +27,10 @@ def test_post_checks_origin(client, path):
 
 
 def test_save_and_read_settings(client):
-    r = client.post("/api/settings", json={"telegram_bot_token": TOKEN, "telegram_chat_id": CHAT, "owner_names": "Budi"})
+    r = client.post("/api/settings", json={"telegram_bot_token": TOKEN, "telegram_chat_id": CHAT, "ai_model": "m1"})
     assert r.status_code == 200
     got = client.get("/api/settings")
-    assert got.json() == r.json() and got.json()["owner_names"] == "Budi"
+    assert got.json() == r.json() and got.json()["ai_model"] == "m1"
     assert TOKEN not in got.text and CHAT not in got.text
 
 

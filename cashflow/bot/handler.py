@@ -152,7 +152,6 @@ class Handler:
                 drafts.cancel(s, draft_id)
             elif tx_type:
                 drafts.set_type(s, draft_id, tx_type)
-                view = "menu"
             elif field:
                 drafts.start_edit(s, draft_id, field)
                 view = "prompt"

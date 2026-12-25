@@ -19,7 +19,6 @@ class AppSettings:
     telegram_bot_token: str = ""          # rahasia, terenkripsi
     telegram_chat_id: str = ""            # disembunyikan dari browser
     bot_enabled: bool = False
-    owner_names: str = ""                 # nama pemilik di struk, dipisah koma
     ai_kind: str = "openai"
     ai_base_url: str = ""                 # dalam bentuk yang dipakai klien ai_kind
     ai_model: str = ""
@@ -35,7 +34,7 @@ _CHAT_PATH = "/chat/completions"
 _TOKEN_RE = re.compile(r"\d{5,15}:[A-Za-z0-9_-]{20,64}", re.ASCII)
 _CHAT_RE = re.compile(r"[1-9]\d{0,19}", re.ASCII)    # angka positif: hanya chat pribadi
 _KEY_RE = re.compile(r"[\x21-\x7e]{8,500}")
-_MAX_LEN = {"owner_names": 255, "ai_model": 100, "ai_base_url": 200}
+_MAX_LEN = {"ai_model": 100, "ai_base_url": 200}
 
 
 def _validate(key: str, value):
@@ -144,10 +143,6 @@ def save_settings(session: Session, changes: dict) -> AppSettings:
         session.merge(Setting(key=key, value=json.dumps(value)))
     session.commit()
     return load_settings(session)
-
-
-def owner_list(st: AppSettings) -> list[str]:
-    return [name.strip() for name in st.owner_names.split(",") if name.strip()]
 
 
 def get_state(session: Session, key: str, default=None):

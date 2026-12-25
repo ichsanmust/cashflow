@@ -66,6 +66,11 @@ export async function api(path, opts = {}) {
     init.headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(opts.body);
   }
+  if (opts.file) {   // isi file apa adanya
+    init.method = "POST";
+    init.headers["Content-Type"] = "application/octet-stream";
+    init.body = opts.file;
+  }
   const res = await fetch(path, init);
   if (res.status === 401 && !opts.noRedirect) {
     location.assign("/login");

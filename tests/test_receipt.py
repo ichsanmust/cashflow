@@ -11,8 +11,8 @@ from cashflow.timeutil import wib_ts
 from conftest import NOW
 
 SETTINGS = AppSettings(ai_kind="openai", ai_base_url="https://ai.example.com/v1/chat/completions", ai_model="m",
-                       ai_api_key="sk-rahasia-123", owner_names="Budi Santoso, B SANTOSO")
-GOOD = '{"tipe":"keluar","keterangan":"Kopi","nilai":25000}'
+                       ai_api_key="sk-rahasia-123")
+GOOD = '{"jenis":"belanja","keterangan":"Kopi","nilai":25000}'
 
 
 def at(*parts):
@@ -35,17 +35,17 @@ class FakeClient:
 
 @pytest.mark.parametrize("amount", ["10000", '"10.000"', "10.000", '"Rp 10.000"', "10000.0", "-10000", '"-10.000"'])
 def test_amount_forms(amount):   # AI sering menulis 10.000 sebagai angka JSON
-    assert parse('{"tipe":"keluar","nilai":%s}' % amount, NOW).amount == 10_000
+    assert parse('{"jenis":"belanja","nilai":%s}' % amount, NOW).amount == 10_000
 
 
 @pytest.mark.parametrize("amount", ["1.250.000", "1,250,000", "-1.250.000", "1.250.000,00", "1.250.000.00", "1250000"])
 def test_grouped_millions_without_quotes(amount):   # bukan JSON yang sah, tetapi maksudnya jelas
     want = None if amount.endswith(".00") else 1_250_000
-    assert parse('{"tipe":"keluar", "nilai": %s , "potongan":null}' % amount, NOW).amount == want
+    assert parse('{"jenis":"belanja", "nilai": %s , "potongan":null}' % amount, NOW).amount == want
 
 
 def test_grouped_payslip_and_untouched_text():
-    r = parse('{"tipe":"masuk","keterangan":"Gaji: 8.500.000, \\"net\\": 1.000.000,","nilai":8.500.000,"potongan":350.000,'
+    r = parse('{"jenis":"slip_gaji","keterangan":"Gaji: 8.500.000, \\"net\\": 1.000.000,","nilai":8.500.000,"potongan":350.000,'
               '"total_tercetak":8.150.000}', NOW)
     assert (r.amount, r.deduction, r.printed_total) == (8_500_000, 350_000, 8_150_000)
     assert r.description == 'Gaji: 8.500.000, "net": 1.000.000,'
@@ -53,17 +53,17 @@ def test_grouped_payslip_and_untouched_text():
 
 @pytest.mark.parametrize("amount", ["null", "0", "true", '"tidak ada"', "[1]", "NaN", "1e6", "99999999999999"])
 def test_bad_amount_is_unread(amount):
-    assert parse('{"tipe":"keluar","nilai":%s}' % amount, NOW).amount is None
+    assert parse('{"jenis":"belanja","nilai":%s}' % amount, NOW).amount is None
 
 
 def test_payslip():
-    r = parse('```json\n{"tipe":"masuk","waktu":"2026-12-25T09:00","keterangan":"Gaji Desember",'
+    r = parse('```json\n{"jenis":"slip_gaji","waktu":"2026-12-25T09:00","keterangan":"Gaji Desember",'
               '"nilai":1000000,"potongan":30000,"keterangan_potongan":"pajak","total_tercetak":970000}\n```', NOW)
     assert r == Receipt("in", at(2026, 12, 25, 9, 0), "Gaji Desember", 1_000_000, 30_000, "pajak", 970_000)
 
 
 def test_unread_fields_stay_empty():
-    r = parse('{"tipe":null,"waktu":null,"keterangan":null,"nilai":null}', NOW)
+    r = parse('{"jenis":null,"waktu":null,"keterangan":null,"nilai":null}', NOW)
     assert r == Receipt(None, None, "Tanpa keterangan", None, 0, None, None)
 
 
@@ -106,13 +106,13 @@ def test_parse_rejects(text):
         parse(text, NOW)
 
 
-async def test_read_sends_images_owner_and_date():
+async def test_read_sends_images_and_date():
     fake = FakeClient([GOOD])
     r = await read(SETTINGS, [b"img"], NOW, client=fake)
     assert (r.tx_type, r.amount, fake.calls) == ("out", 25_000, 1)
     model, system, user, images = fake.seen
     assert model == "m" and images == [b"img"]
-    assert "Budi Santoso" in system and "B SANTOSO" in system and "2026-12-25" in user
+    assert "transfer" in system and "2026-12-25" in user
 
 
 @pytest.mark.parametrize("first", ["bukan json", LLMError("LLM HTTP 500")])
@@ -139,3 +139,8 @@ async def test_not_configured(missing):
 def test_client_matches_kind():
     assert type(receipt.make_client(SETTINGS)).__name__ == "LLMClient"
     assert type(receipt.make_client(AppSettings(**{**SETTINGS.__dict__, "ai_kind": "anthropic"}))).__name__ == "AnthropicClient"
+
+
+@pytest.mark.parametrize("kind,want", [("belanja", "out"), ("Slip Gaji", "in"), ("transfer", None), ("lain", None), (5, None)])
+def test_transfer_direction_is_left_to_the_owner(kind, want):
+    assert parse(json.dumps({"jenis": kind, "nilai": 5}), NOW).tx_type == want

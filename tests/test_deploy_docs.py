@@ -92,7 +92,7 @@ def test_vps_install(doc):
 @pytest.mark.parametrize("path", ["deploy/Caddyfile.example", "docs/deploy-vps-existing.md"])
 def test_caddy_block(path):
     block = read(path).split(".sslip.io {\n")[-1].split("\n}")[0]
-    assert "max_size 5MB" in block and re.search(r"reverse_proxy 127\.0\.0\.1:(8003|\$\{PORT\})\n", block + "\n")
+    assert "max_size 11MB" in block and re.search(r"reverse_proxy 127\.0\.0\.1:(8003|\$\{PORT\})\n", block + "\n")
 
 
 def bash_blocks(text: str) -> list[str]:
@@ -133,7 +133,7 @@ def test_package_simulation_stops_on_upgrade(output, stop):
 
 
 DEFAULT_CADDY = ":80 {\n\troot * /usr/share/caddy\n\tfile_server\n}\n"
-OUR_CADDY = "# lama\ncash.198.51.100.7.sslip.io {\n    encode gzip\n    request_body {\n        max_size 5MB\n    }\n" \
+OUR_CADDY = "# lama\ncash.198.51.100.7.sslip.io {\n    encode gzip\n    request_body {\n        max_size 11MB\n    }\n" \
             "    reverse_proxy 127.0.0.1:8003\n}\n"
 OTHER = "btc.198.51.100.7.sslip.io {\n    reverse_proxy 127.0.0.1:8001\n}\n"
 

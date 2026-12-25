@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from cashflow.auth import IpLimiter, require_user
-from cashflow.web import api, import_api, ledger_api
+from cashflow.web import api, import_api, ledger_api, receipt_api
 
 STATIC = Path(__file__).resolve().parent / "static"
 APP_NAME = "Cashflow"
@@ -87,5 +87,6 @@ def create_app(session_factory, env, poller=None) -> FastAPI:
     app.include_router(api.router)
     app.include_router(ledger_api.router)
     app.include_router(import_api.router)
+    app.include_router(receipt_api.router)
     app.add_middleware(SecurityHeaders, hsts=env.cookie_secure)
     return app

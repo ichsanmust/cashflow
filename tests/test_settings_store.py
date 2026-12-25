@@ -5,7 +5,7 @@ from sqlalchemy.exc import OperationalError
 
 from cashflow.db import make_engine, make_session_factory
 from cashflow.models import Setting
-from cashflow.settings_store import (AppSettings, get_state, load_settings, owner_list, public_settings,
+from cashflow.settings_store import (AppSettings, get_state, load_settings, public_settings,
                                      save_settings, set_state)
 
 TOKEN = "123456789:" + "A" * 35
@@ -52,8 +52,8 @@ def test_chat_id_must_be_personal(session, bad):
 
 
 @pytest.mark.parametrize("changes", [
-    {"tidak_ada": "x"}, {"unreadable": []}, {"bot_enabled": "ya"}, {"owner_names": "a" * 256},
-    {"owner_names": 5}, {"ai_kind": "gemini"}, {"ai_kind": ""}, {"ai_model": "m" * 101},
+    {"tidak_ada": "x"}, {"unreadable": []}, {"bot_enabled": "ya"}, {"owner_names": "Budi"},
+    {"ai_model": 5}, {"ai_kind": "gemini"}, {"ai_kind": ""}, {"ai_model": "m" * 101},
     {"ai_base_url": "http://a.example.com/v1"}, {"ai_base_url": "https://u:p@a.example.com"},
     {"ai_base_url": "https://a.example.com/v1?key=x"}, {"ai_base_url": "https://localhost/v1"},
     {"ai_api_key": "pendek"}, {"telegram_bot_token": "bukan-token"},
@@ -72,18 +72,12 @@ def test_error_does_not_echo_secret(session):
 
 def test_nothing_written_when_one_value_is_invalid(session):
     with pytest.raises(ValueError):
-        save_settings(session, {"owner_names": "Budi", "ai_api_key": KEY, "telegram_chat_id": "-1"})
+        save_settings(session, {"ai_model": "m", "ai_api_key": KEY, "telegram_chat_id": "-1"})
     assert session.query(Setting).count() == 0
 
 
 def test_bot_can_be_enabled_without_token(session):
     assert save_settings(session, {"bot_enabled": True}).bot_enabled is True
-
-
-def test_owner_list(session):
-    st = save_settings(session, {"owner_names": " Budi Santoso, ,BUDI S ,"})
-    assert owner_list(st) == ["Budi Santoso", "BUDI S"]
-    assert owner_list(AppSettings()) == []
 
 
 @pytest.mark.parametrize("kind,raw,stored", [

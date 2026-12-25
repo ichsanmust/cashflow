@@ -562,6 +562,9 @@ dialog.modal.tx-modal { overflow-y: auto; overscroll-behavior: contain; }
 .modal-title { overflow-wrap: anywhere; }
 .confirm-modal .modal-text { overflow-wrap: anywhere; }
 .tx-modal .field input { width: 100%; min-width: 0; }
+.tx-fields[inert] { opacity: .45; }
+.tx-modal .file-notes { margin: 0; padding-left: 18px; color: var(--manage); }
+.file-notes:empty, .tx-modal .field .error:empty { display: none; }
 .tx-modal input[type="datetime-local"] { display: block; -webkit-appearance: none; appearance: none; color: var(--text); }
 .type-pills { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
 .tx-total { margin-bottom: 6px; }

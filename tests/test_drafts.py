@@ -76,8 +76,14 @@ def test_fill_from_receipt(session):
     assert t.source_hash == "hash-1" and t.created_ts == NOW + 5
 
 
-def test_unknown_type_is_expense(session):
-    assert filled(session, replace(RECEIPT, tx_type=None)).tx_type == "out"
+def test_transfer_waits_for_a_type(session):
+    ledger.create(session, TxInput("out", NOW, "Transfer", 1_000_000), NOW)
+    d = filled(session, replace(RECEIPT, tx_type=None))
+    assert d.tx_type is None and drafts.problems(d) == ["Pilih Pemasukan atau Pengeluaran"]
+    assert drafts.warnings(session, d) == ["Mungkin sudah tercatat: Transfer, Rp 1.000.000"]
+    assert drafts.save(session, d.id, NOW) is None
+    drafts.set_type(session, d.id, "in")
+    assert drafts.save(session, d.id, NOW).tx_type == "in"
 
 
 def test_caption_becomes_description(session):

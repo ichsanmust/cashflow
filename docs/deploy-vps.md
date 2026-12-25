@@ -273,7 +273,7 @@ Isi blok di `/etc/caddy/Caddyfile`:
 cash.203.0.113.10.sslip.io {
     encode gzip
     request_body {
-        max_size 5MB
+        max_size 11MB
     }
     reverse_proxy 127.0.0.1:8003
 }
@@ -302,7 +302,7 @@ Harus: health `"status":"ok"` dengan `db` = true; `/login` publik `200`. Pemilik
 1. Token bot (bot **baru** dari @BotFather), nyalakan **Bot aktif**, lalu **Simpan**. Bot di Mac harus sudah mati.
 2. Kirim `/start` ke bot, salin chat ID, **Simpan**, tekan **Tes kirim Telegram**.
 3. Koneksi AI, **Simpan**, lalu **Tes baca gambar**.
-4. Nama pemilik rekening, dan bila perlu impor CSV data lama (paling besar 4 MB).
+4. Bila perlu, impor CSV data lama (paling besar 4 MB).
 
 Setelah mengubah `.env`: `sudo systemctl restart cashflow`.
 

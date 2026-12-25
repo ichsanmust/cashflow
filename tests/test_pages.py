@@ -34,7 +34,7 @@ def test_scripts_never_use_inner_html(name):
 
 def test_settings_page_has_every_form(client):
     text = client.get("/settings").text
-    for name in ("telegram-form", "ai-form", "owner-names", "import-form", "password-form"):
+    for name in ("telegram-form", "ai-form", "import-form", "password-form"):
         assert f'id="{name}"' in text
 
 

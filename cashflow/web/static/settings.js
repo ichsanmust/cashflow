@@ -1,4 +1,4 @@
-// Setting: Telegram, koneksi AI, nama pemilik, impor CSV, dan ganti password.
+// Setting: Telegram, koneksi AI, impor CSV, dan ganti password.
 // Token, chat ID, dan API key tidak pernah dikirim server: kolomnya selalu kosong, kosong = tidak diubah.
 import { formatRp } from "/static/money.js";
 import { api, busy, el, errorText, initShell, loadError, MONTHS } from "/static/shell.js";
@@ -6,7 +6,7 @@ import { api, busy, el, errorText, initShell, loadError, MONTHS } from "/static/
 const $ = (id) => document.getElementById(id);
 const view = { saved: null };
 
-const forms = { telegram: $("telegram-form"), ai: $("ai-form"), owner: $("owner-names") };
+const forms = { telegram: $("telegram-form"), ai: $("ai-form") };
 const SECRETS = {
   telegram_bot_token: { name: "Token", empty: "Belum ada token.", title: "Hapus token?" },
   telegram_chat_id: { name: "Chat ID", empty: "Belum ada chat ID.", title: "Hapus chat ID?" },
@@ -69,14 +69,12 @@ function fill(name) {
     f.telegram_bot_token.value = "";
     f.telegram_chat_id.value = "";
     f.bot_enabled.checked = s.bot_enabled;
-  } else if (name === "ai") {
+  } else {
     f.ai_kind.value = s.ai_kind;
     f.ai_base_url.value = s.ai_base_url;
     f.ai_model.value = s.ai_model;
     f.ai_api_key.value = "";
     paintKind();
-  } else {
-    f.owner_names.value = s.owner_names;
   }
 }
 
@@ -88,15 +86,13 @@ function changesIn(name) {
       if (f[key].value.trim()) out[key] = f[key].value.trim();
     }
     if (f.bot_enabled.checked !== s.bot_enabled) out.bot_enabled = f.bot_enabled.checked;
-  } else if (name === "ai") {
+  } else {
     const kind = f.ai_kind.value, url = f.ai_base_url.value.trim(), key = f.ai_api_key.value.trim();
     if (kind !== s.ai_kind) out.ai_kind = kind;
     // key baru dan tipe baru selalu disertai alamatnya: server menolak key lama untuk alamat lain
     if (url !== s.ai_base_url || kind !== s.ai_kind || key) out.ai_base_url = url;
     if (f.ai_model.value.trim() !== s.ai_model) out.ai_model = f.ai_model.value.trim();
     if (key) out.ai_api_key = key;
-  } else if (f.owner_names.value.trim() !== s.owner_names) {
-    out.owner_names = f.owner_names.value.trim();
   }
   return out;
 }

@@ -6,6 +6,7 @@ from cashflow.money import format_rp, total
 from cashflow.timeutil import fmt_card
 
 TYPES = {"in": "Pemasukan", "out": "Pengeluaran"}
+NO_TYPE = "Pemasukan atau pengeluaran?"
 ENDED = {"saved": "Tersimpan", "cancelled": "Dibatalkan"}
 PROMPTS = {
     "time": "Ketik waktunya. Contoh: 25/12/2026 18:30, 25/12, atau 18:30",
@@ -16,7 +17,7 @@ PROMPTS = {
 
 
 def _deduction_label(d: Draft) -> str:
-    return "Admin" if d.tx_type == "out" else "Potongan"
+    return "Potongan" if d.tx_type == "in" else "Admin"
 
 
 def _row(label: str, value: str) -> str:
@@ -24,13 +25,13 @@ def _row(label: str, value: str) -> str:
 
 
 def _text(d: Draft) -> str:
-    rows = [TYPES[d.tx_type], _row("Waktu", fmt_card(d.occurred_ts)), _row("Keterangan", d.description),
+    rows = [TYPES.get(d.tx_type, NO_TYPE), _row("Waktu", fmt_card(d.occurred_ts)), _row("Keterangan", d.description),
             _row("Nilai", "belum terbaca" if d.amount is None else format_rp(d.amount))]
     if d.deduction:
         label, note = _deduction_label(d), d.deduction_note
         shown = note and note.lower() != label.lower()
         rows.append(_row(label, format_rp(d.deduction) + (f" ({note})" if shown else "")))
-    if d.amount is not None:
+    if d.amount is not None and d.tx_type is not None:
         rows.append(_row("Total", format_rp(total(d.tx_type, d.amount, d.deduction))))
     return "\n".join(rows)
 
@@ -44,17 +45,15 @@ def render(d: Draft, warnings: list[str], problems: list[str]) -> tuple[str, lis
         return f"{_text(d)}\n\n{ENDED[d.status]}", []
     save = [] if problems else [("Simpan", f"d:{d.id}:save")]
     return (_text(d) + _notes("Belum bisa disimpan", problems) + _notes("Perlu dicek", warnings),
-            [save + [("Ubah", f"d:{d.id}:edit"), ("Batal", f"d:{d.id}:cancel")]])
+            [[("✓ " * (d.tx_type == t) + name, f"d:{d.id}:type:{t}") for t, name in TYPES.items()],
+             save + [("Ubah", f"d:{d.id}:edit"), ("Batal", f"d:{d.id}:cancel")]])
 
 
 def render_menu(d: Draft) -> tuple[str, list]:
     """Pilihan isian yang mau diubah."""
-    other = "out" if d.tx_type == "in" else "in"
-
     def field(label: str, name: str):
         return label, f"d:{d.id}:f:{name}"
     return _text(d) + "\n\nPilih yang mau diubah.", [
-        [(f"Jadikan {TYPES[other]}", f"d:{d.id}:type:{other}")],
         [field("Waktu", "time"), field("Keterangan", "description")],
         [field("Nilai", "amount"), field(_deduction_label(d), "deduction")],
         [("Kembali", f"d:{d.id}:back")]]

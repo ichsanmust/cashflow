@@ -18,6 +18,7 @@ router = APIRouter(prefix="/api")
 _YEAR = re.compile(r"20[0-9]{2}")
 _MONTH = re.compile(r"(20[0-9]{2})-(0[1-9]|1[0-2])")
 _WHEN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}")
+_HASH = re.compile(r"[0-9a-f]{64}")
 _WHEN_FORMAT = "%Y-%m-%dT%H:%M"
 
 _PROBLEMS = {
@@ -27,6 +28,7 @@ _PROBLEMS = {
     "amount": "Nilai harus bilangan bulat",
     "deduction": "Potongan harus bilangan bulat",
     "deduction_note": "Keterangan potongan harus berupa teks",
+    "source_hash": "Tanda file tidak dikenal",
 }
 
 
@@ -37,9 +39,10 @@ class TxBody(BaseModel):
     amount: StrictInt
     deduction: StrictInt = 0
     deduction_note: StrictStr | None = None
+    source_hash: StrictStr | None = None   # dari /api/receipt, untuk mengenali struk yang sama
 
 
-async def _read_tx(request: Request) -> ledger.TxInput:
+async def _read_tx(request: Request) -> tuple[ledger.TxInput, str | None]:
     try:
         raw = await request.json()
     except ValueError:
@@ -57,7 +60,10 @@ async def _read_tx(request: Request) -> ledger.TxInput:
         ts = wib_ts(datetime.strptime(body.occurred_at, _WHEN_FORMAT))
     except ValueError:
         raise HTTPException(422, _PROBLEMS["occurred_at"]) from None
-    return ledger.TxInput(body.type, ts, body.description, body.amount, body.deduction, body.deduction_note)
+    if body.source_hash is not None and not _HASH.fullmatch(body.source_hash):
+        raise HTTPException(422, _PROBLEMS["source_hash"])
+    return (ledger.TxInput(body.type, ts, body.description, body.amount, body.deduction, body.deduction_note),
+            body.source_hash)
 
 
 def _item(t) -> dict:
@@ -98,10 +104,10 @@ async def get_transactions(request: Request, month: str | None = None):
 
 @router.post("/transactions", status_code=201, dependencies=mutating)
 async def post_transaction(request: Request):
-    tx = await _read_tx(request)
+    tx, source_hash = await _read_tx(request)
     with request.app.state.session_factory() as s:
         try:
-            t = ledger.create(s, tx, _now())
+            t = ledger.create(s, tx, _now(), source_hash=source_hash)
         except ValueError as e:
             raise HTTPException(422, str(e)) from None
         item = _item(t)
@@ -112,7 +118,7 @@ async def post_transaction(request: Request):
 @router.put("/transactions/{tx_id}", dependencies=mutating)
 async def put_transaction(tx_id: str, request: Request):
     key = _id(tx_id)
-    tx = await _read_tx(request)
+    tx, _ = await _read_tx(request)
     with request.app.state.session_factory() as s:
         try:
             old_ts = ledger.get(s, key).occurred_ts

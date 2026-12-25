@@ -23,14 +23,14 @@ MAX_PARTS = 10
 MAX_TOTAL = 3 * 1024 * 1024   # base64 +33%; nano-gpt.com menolak permintaan di atas ±4,5 MB
 _QUALITIES = (85, 70, 50)
 _HEIC = {b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1", b"avif"}
-_PDF_LOCK = threading.Lock()  # pdfium tidak aman dipakai dari beberapa thread sekaligus
+_LOCK = threading.Lock()  # bot dan web bergantian: pdfium tidak aman dari beberapa thread, dan memorinya terbatas
 
 TOO_BIG_FILE = "File ini lebih dari 10 MB."
 NOT_AN_IMAGE = "File ini tidak didukung. Kirim gambar JPG, PNG, WebP, atau PDF."
 TOO_LONG = "Gambar ini terlalu panjang. Potong dulu menjadi beberapa gambar, lalu kirim satu per satu."
 
 
-TOO_BIG = "Ukuran gambar ini terlalu besar. Kirim sebagai foto, bukan sebagai file."
+TOO_BIG = "Ukuran gambar ini terlalu besar. Kirim lewat Telegram sebagai foto, bukan sebagai file."
 
 
 class Unsupported(Exception):
@@ -86,25 +86,24 @@ def _open_image(data: bytes) -> Image.Image:
 
 
 def _pdf_pages(data: bytes) -> list[Image.Image]:
-    with _PDF_LOCK:
-        try:
-            doc = pdfium.PdfDocument(data)
-        except pdfium.PdfiumError as e:
-            if "password" in str(e).lower():
-                raise Unsupported("PDF ini memakai password. Kirim screenshot isinya saja.") from None
-            raise Unsupported("PDF ini rusak atau tidak bisa dibuka.") from None
-        try:
-            doc.init_forms()   # tanpa ini isian formulir PDF tidak ikut tergambar
-            if not 1 <= len(doc) <= MAX_PAGES:
-                raise Unsupported(f"PDF maksimal {MAX_PAGES} halaman.")
-            sizes = [page.get_size() for page in doc]
-            if any(w <= 0 for w, _ in sizes) or sum(_count(WIDTH, h / w * WIDTH) for w, h in sizes) > MAX_PARTS:
-                raise Unsupported(TOO_LONG)
-            return [page.render(scale=WIDTH / w).to_pil().convert("RGB") for page, (w, _) in zip(doc, sizes)]
-        except pdfium.PdfiumError:
-            raise Unsupported("PDF ini rusak atau tidak bisa dibuka.") from None
-        finally:
-            doc.close()
+    try:
+        doc = pdfium.PdfDocument(data)
+    except pdfium.PdfiumError as e:
+        if "password" in str(e).lower():
+            raise Unsupported("PDF ini memakai password. Kirim screenshot isinya saja.") from None
+        raise Unsupported("PDF ini rusak atau tidak bisa dibuka.") from None
+    try:
+        doc.init_forms()   # tanpa ini isian formulir PDF tidak ikut tergambar
+        if not 1 <= len(doc) <= MAX_PAGES:
+            raise Unsupported(f"PDF maksimal {MAX_PAGES} halaman.")
+        sizes = [page.get_size() for page in doc]
+        if any(w <= 0 for w, _ in sizes) or sum(_count(WIDTH, h / w * WIDTH) for w, h in sizes) > MAX_PARTS:
+            raise Unsupported(TOO_LONG)
+        return [page.render(scale=WIDTH / w).to_pil().convert("RGB") for page, (w, _) in zip(doc, sizes)]
+    except pdfium.PdfiumError:
+        raise Unsupported("PDF ini rusak atau tidak bisa dibuka.") from None
+    finally:
+        doc.close()
 
 
 def _split(im: Image.Image) -> list[Image.Image]:
@@ -124,10 +123,15 @@ def _jpeg(im: Image.Image, quality: int) -> bytes:
 
 def prepare(data: bytes) -> list[bytes]:
     """Isi file dari pemilik menjadi JPEG siap kirim, berurutan dari atas ke bawah."""
+    with _LOCK:
+        return _prepare(data)
+
+
+def _prepare(data: bytes) -> list[bytes]:
     if len(data) > MAX_BYTES:
         raise Unsupported(TOO_BIG_FILE)
     if data[4:8] == b"ftyp" and data[8:12] in _HEIC:
-        raise Unsupported("Format HEIC belum didukung. Di Telegram, kirim sebagai foto, bukan sebagai file.")
+        raise Unsupported("Format HEIC belum didukung. Kirim lewat Telegram sebagai foto, atau pakai screenshot-nya.")
     pages = _pdf_pages(data) if b"%PDF-" in data[:1024] else [_open_image(data)]
     parts = [part for page in pages for part in _split(page)]
     if len(parts) > MAX_PARTS:

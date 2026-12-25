@@ -100,13 +100,13 @@ Nilai menerima `25000`, `25.000`, `25rb`, `25k`, `1jt`, dan `1,5jt`. Waktunya sa
 
 ## 6. Pembacaan gambar
 
-AI mengembalikan JSON: tipe, waktu, keterangan, nilai, potongan, keterangan potongan, dan total yang tercetak. Isian yang tidak terbaca dikosongkan, bukan ditebak.
+AI mengembalikan JSON: jenis dokumen, waktu, keterangan, nilai, potongan, keterangan potongan, dan total yang tercetak. Isian yang tidak terbaca dikosongkan, bukan ditebak.
 
-- **Bukti transfer:** arah uang ditentukan dengan mencocokkan pengirim atau penerima dengan "Nama pemilik rekening" di Setting **[U]**. Kalau tidak jelas, dianggap Pengeluaran.
+- **Bukti transfer:** pemilik selalu memilih sendiri lewat tombol **Pemasukan** atau **Pengeluaran** di kartu; Simpan baru muncul setelah dipilih (keputusan pemilik saat uji coba 2026-12-25, karena nama penerima sering tidak sama dengan nama pemilik).
 - **Slip gaji:** nilai = total pendapatan kotor, potongan = jumlah semua potongan.
 - **Pengeluaran dengan admin terpisah:** nilai = nominal pokok, potongan = admin. Kalau hanya ada total, nilai = total dan potongan kosong.
 - **Waktu tidak terbaca:** memakai waktu pesan, dan kartu memberi tanda. Tanggal tanpa jam memakai 12:00.
-- **Tipe tidak terbaca:** dianggap Pengeluaran, bisa diganti di kartu.
+- **Tipe:** struk belanja langsung Pengeluaran dan slip gaji langsung Pemasukan; keduanya bisa diganti di kartu. Selain itu pemilik memilih dulu.
 - **Nilai kosong:** tombol Simpan tidak muncul sampai diisi. Keterangan kosong diisi "Tanpa keterangan".
 - **Total hitungan berbeda dari total tercetak:** kartu menampilkan peringatan, tetapi tetap bisa disimpan.
 - **Kemungkinan dobel:** gambar yang sama pernah disimpan, atau ada transaksi dengan tipe, nilai, dan hari yang sama. Kartu menampilkan peringatan, tetapi tetap bisa disimpan.
@@ -133,12 +133,11 @@ November   10,0 jt   6,9 jt    3,1 jt   >
 Pilihan tahun berisi tahun yang punya data dan tahun berjalan. Tap satu bulan membuka daftar transaksinya. Di daftar, angka tampil penuh dalam rupiah.
 
 ### Transaksi
-Daftar satu bulan, terbaru di atas, dengan total bulan itu. Ada tombol tambah (form manual), ubah, dan hapus dengan konfirmasi. Form menampilkan total yang langsung dihitung.
+Daftar satu bulan, terbaru di atas, dengan total bulan itu. Ada tombol tambah (form manual), ubah, dan hapus dengan konfirmasi. Form menampilkan total yang langsung dihitung. Saat menambah, pemilik bisa mengunggah gambar atau PDF (maksimal 10 MB): AI mengisi form, pemilik mengecek lalu menyimpan. Filenya tidak disimpan.
 
 ### Setting
 - **Telegram:** token bot, chat ID, saklar "Bot aktif", dan tombol **Tes kirim Telegram**. Berlaku tanpa restart.
 - **Koneksi AI:** satu koneksi berisi tipe API (OpenAI atau Anthropic), alamat, model, dan API key, dengan tombol **Tes baca gambar** **[U]**. BTC AI Bot mendukung banyak koneksi; di sini satu cukup.
-- **Nama pemilik rekening:** boleh lebih dari satu, dipisah koma.
 - **Impor data lama** dan **ganti password**.
 
 Token, chat ID, dan API key tidak pernah dikirim balik ke browser. Token dan API key disimpan terenkripsi.
