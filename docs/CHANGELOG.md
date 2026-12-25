@@ -41,8 +41,8 @@ git log --oneline -- cashflow/auth.py
 
 ### Fitur
 
-- `de5bcf9` Tombol mata di topbar mengganti semua angka uang di halaman dengan bintang; pilihannya diingat di perangkat itu. Isian form tetap memakai angka asli. Deploy: belum
-- `0affc57` Ikon baru di menu dan tab browser: dompet emas di latar hitam. Deploy: belum
+- `de5bcf9` Tombol mata di topbar mengganti semua angka uang di halaman dengan bintang; pilihannya diingat di perangkat itu. Isian form tetap memakai angka asli. Deploy: lokal sejak 2026-12-25; VPS belum
+- `0affc57` Ikon baru di menu dan tab browser: dompet emas di latar hitam. Deploy: lokal sejak 2026-12-25; VPS belum
 - `8e3950f` Transaksi bisa disaring: Semua, Pemasukan, atau Pengeluaran, dengan jumlahnya. Total di atas tetap total sebulan. Deploy: lokal sejak 2026-12-25; VPS belum
 - `8e3950f` Tabel, chart, dan kartu bulan berjalan menampilkan lingkaran berputar selama datanya dimuat. Deploy: lokal sejak 2026-12-25; VPS belum
 - Tampilan disesuaikan untuk Lenovo Legion Tab Gen 3 (tegak dan mendatar) dan iPhone 15 Pro: tombol dan isian minimal 44 px di layar sentuh, dan isi tidak tertutup Dynamic Island saat iPhone mendatar. Detail: [spec bagian 7](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: lokal sejak 2026-12-25; VPS belum
