@@ -1,16 +1,19 @@
 import asyncio
 import json
 import logging
+import time
 
 import httpx
 import pytest
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as SATimeout
 
 from cashflow import drafts
 from cashflow.bot import poller as poller_module
 from cashflow.bot import telegram as telegram_module
 from cashflow.bot.poller import Poller
 from cashflow.bot.telegram import Telegram, TelegramError
+from cashflow.models import Draft
 from cashflow.settings_store import get_state, save_settings, set_state
 from conftest import NOW
 
@@ -123,6 +126,57 @@ async def test_offset_saved_after_handling_and_resumed(make, session_factory):
     assert y.server.polls[0][1]["offset"] == 9
 
 
+async def test_confirmed_offset_is_forgotten(make, session_factory):
+    """Setelah seminggu sepi, Telegram memilih nomor update baru secara acak, bisa lebih kecil dari yang lama."""
+    x = make(ok([{"update_id": 700}]), ok([]), ok([{"update_id": 3}]))
+    await x.run(lambda: len(x.server.polls) == 4)
+    assert [p.get("offset") for _, p in x.server.polls] == [None, 701, None, 4] and FakeHandler.handled == [700, 3]
+    y = make(ok([{"update_id": 9}]), ok([]))
+    await y.run(lambda: len(y.server.polls) == 3)
+    with session_factory() as s:
+        assert get_state(s, "tg_offset:123456789") is None
+
+
+async def test_drafts_of_another_bot_are_removed(make, session_factory):
+    """Nomor pesan dihitung per bot, jadi draf bot lama bisa bentrok dengan pesan di bot baru."""
+    def count():
+        with session_factory() as s:
+            return s.query(Draft).count()
+    x = make()
+    await x.run(lambda: x.server.polls)
+    with session_factory() as s:
+        drafts.new_reading(s, 1, 10, "f", None, int(time.time()), 5)
+    y = make()
+    await y.run(lambda: y.server.polls)
+    assert count() == 1   # bot yang sama
+    y = make()
+    y.save(telegram_bot_token=OTHER)
+    await y.run(lambda: y.server.polls)
+    assert count() == 0
+
+
+async def test_connect_is_complete_after_a_database_error(make, monkeypatch):
+    x = make()
+    real, count = poller_module.get_state, []
+
+    def flaky(s, key):
+        count.append(1)
+        if len(count) == 1:
+            raise OperationalError("x", {}, Exception())
+        return real(s, key)
+    monkeypatch.setattr(poller_module, "get_state", flaky)
+    await x.run(lambda: FakeHandler.readings and x.server.polls)
+
+
+async def test_token_revoked_while_handling_keeps_the_update(make, session_factory):
+    x = make(ok([{"update_id": 7}]))
+    FakeHandler.fail = [TelegramError(401, "x")]
+    status = await x.run(lambda: x.poller.status()["state"] == "bad_token")
+    assert status["state"] == "bad_token"
+    with session_factory() as s:
+        assert get_state(s, "tg_offset:123456789") is None
+
+
 async def test_one_bad_update_is_skipped(make):
     x = make(ok([{"update_id": 7}, {"update_id": 8}]))
     FakeHandler.fail = [KeyError("x")]
@@ -130,7 +184,8 @@ async def test_one_bad_update_is_skipped(make):
     assert FakeHandler.handled == [7, 8]
 
 
-@pytest.mark.parametrize("problem", [TelegramError(0, "ConnectError"), OperationalError("x", {}, Exception())])
+@pytest.mark.parametrize("problem", [TelegramError(0, "ConnectError"), OperationalError("x", {}, Exception()),
+                                     SATimeout()])
 async def test_temporary_failure_retries_the_same_update(make, problem):
     x = make(ok([{"update_id": 7}]), ok([{"update_id": 7}]))
     FakeHandler.fail = [problem]
@@ -269,6 +324,14 @@ async def test_download_stops_at_the_limit(monkeypatch):
         assert req.url.path == f"/file/bot{TOKEN}/photos/a.jpg"
         return httpx.Response(200, content=b"x" * 100)
     assert len(await client(handler).download("f")) > 10
+
+
+async def test_missing_file_is_permanent():
+    def handler(req):
+        return ok({"file_path": "a"}) if req.url.path.endswith("/getFile") else httpx.Response(404)
+    with pytest.raises(TelegramError) as e:
+        await client(handler).download("f")
+    assert e.value.status == 400
 
 
 @pytest.mark.parametrize("answer", [httpx.Response(200, text="<html>"), httpx.Response(200, json=[1]), error(500, TOKEN)])

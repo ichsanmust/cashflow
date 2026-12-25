@@ -118,7 +118,9 @@ class Telegram:
         try:
             async with self._http.stream("GET", f"{API}/file/bot{self._token}/{path}", timeout=TIMEOUT_S) as resp:
                 if resp.status_code != 200:
-                    raise TelegramError(resp.status_code, "file tidak bisa diambil")
+                    # getFile baru saja berhasil, jadi 404 di sini soal filenya, bukan tokennya
+                    lasting = resp.status_code < 500 and resp.status_code not in (401, 429)
+                    raise TelegramError(400 if lasting else resp.status_code, "file tidak bisa diambil")
                 async for chunk in resp.aiter_bytes():
                     out += chunk
                     if len(out) > MAX_BYTES:

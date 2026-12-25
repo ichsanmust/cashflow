@@ -348,15 +348,70 @@ async def test_download_problem_keeps_waiting_when_temporary(bot):
     assert bot.rows(Draft)[1].status == "failed" and "kirim ulang" in bot.tg.last
 
 
-async def test_result_waits_for_telegram(bot, monkeypatch):
-    pauses = []
+async def _restart(bot):
+    h = Handler(bot.sf, bot.tg, read=bot.h._read, now=bot.h._now)
+    await h.process_reading()
 
-    async def sleep(s):
-        pauses.append(s)
-    monkeypatch.setattr(handler_module.asyncio, "sleep", sleep)
-    bot.tg.fail = [("edit", TelegramError(0, "x"))] * 3
+
+async def test_result_is_delivered_after_restart(bot):
+    bot.tg.fail = [("edit", TelegramError(0, "x"))]
+    with pytest.raises(TelegramError):
+        await bot.photo()
+    assert bot.tg.last == READING and bot.rows(Draft)[0].status == "open"
+    await _restart(bot)
+    assert "Rp 970.000" in bot.tg.last and len(bot.seen) == 1 and len(bot.tg.chat) == 1
+    n = len(bot.tg.calls)
+    await _restart(bot)
+    assert len(bot.tg.calls) == n   # cukup sekali
+
+
+async def test_failure_reason_is_delivered_after_restart(session_factory):
+    await _configured(session_factory)
+    bot = answering(session_factory, ReadFailed("AI HTTP 500"))
+    bot.tg.fail = [("edit", TelegramError(401, "x"))]
+    with pytest.raises(TelegramError):
+        await bot.photo()
+    await _restart(bot)
+    assert "AI HTTP 500" in bot.tg.last and "keluar 25rb makan siang" in bot.tg.last
+
+
+async def test_undeliverable_card_does_not_block_others(bot):
+    bot.tg.fail = [("edit", TelegramError(403, "bot was blocked"))]
     await bot.photo()
-    assert pauses == [1, 2, 4] and "Rp 970.000" in bot.tg.last and len(bot.seen) == 1
+    await bot.photo()
+    assert "Rp 970.000" in bot.tg.last
+
+
+async def test_replayed_edit_only_refreshes_the_card(bot):
+    await bot.text("keluar 25rb kopi")
+    await bot.press(1000, "d:1:f:amount")
+    update = bot.msg(text="30rb")
+    bot.tg.fail = [("edit", TelegramError(0, "x"))]
+    with pytest.raises(TelegramError):
+        await bot.h.handle(update)
+    for _ in range(2):   # diulang karena jaringan, lalu sekali lagi karena app mati sebelum offset tersimpan
+        await bot.h.handle(update)
+        assert "Rp 30.000" in bot.tg.chat[1000][0] and len(bot.tg.chat) == 1
+
+
+async def test_file_that_keeps_failing_does_not_block_others(bot):
+    bot.tg.fail = [("download", TelegramError(502, "x"))] * 5
+    for _ in range(4):
+        with pytest.raises(TelegramError):
+            await (bot.photo() if not bot.rows(Draft) else bot.h.process_reading())
+    await bot.photo()
+    assert [d.status for d in bot.rows(Draft)] == ["failed", "open"]
+
+
+async def test_reader_never_sees_an_image_before_its_message_is_sent(bot):
+    send = bot.tg.send
+
+    async def slow(*a, **kw):
+        await bot.h.process_reading()
+        return await send(*a, **kw)
+    bot.tg.send = slow
+    await bot.photo()
+    assert len(bot.tg.chat) == 1 and "Rp 970.000" in bot.tg.last
 
 
 async def test_database_error_keeps_image_waiting(session_factory):

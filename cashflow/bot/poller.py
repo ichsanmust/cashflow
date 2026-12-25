@@ -7,11 +7,11 @@ import logging
 import time
 
 import httpx
-from sqlalchemy.exc import OperationalError
 
 from cashflow import drafts
 from cashflow.bot.handler import Handler
 from cashflow.bot.telegram import Telegram, TelegramError
+from cashflow.db import DB_DOWN
 from cashflow.settings_store import get_state, load_settings, set_state
 
 log = logging.getLogger(__name__)
@@ -24,6 +24,10 @@ MAX_TRIES = 5            # satu update yang terus gagal akhirnya dilewati
 CLEANUP_S = 86400
 CONFLICT = "Token ini sedang dipakai app lain. Matikan Bot aktif di salah satunya."
 BAD_TOKEN = "Token bot ditolak Telegram. Periksa token di Setting."
+
+
+def _bot_id(token: str) -> str:
+    return token.split(":")[0]
 
 
 class Poller:
@@ -108,6 +112,10 @@ class Poller:
         # belum pernah terhubung: jangan menunggu pesan dulu, supaya status di Setting cepat benar
         updates = await self._tg.get_updates(self._offset, POLL_TIMEOUT_S if self._state == "ok" else 0)
         self._set("ok")
+        if self._offset is not None:
+            # Offset sudah diterima Telegram, jadi tidak perlu lagi. Menyimpannya terus berbahaya: setelah seminggu
+            # sepi, nomor update berikutnya acak dan bisa lebih kecil.
+            self._save_offset(None)
         if updates and self._wanted_token() != token:
             return   # setting berubah saat menunggu; pesannya masih ditahan Telegram
         for update in updates:
@@ -119,7 +127,9 @@ class Poller:
         try:
             await self._handler.handle(update)
         except Exception as e:
-            again = isinstance(e, OperationalError) or (isinstance(e, TelegramError) and e.transient)
+            if isinstance(e, TelegramError) and e.status == 401:
+                raise
+            again = isinstance(e, DB_DOWN) or (isinstance(e, TelegramError) and e.transient)
             count = self._tries[1] + 1 if self._tries[0] == update_id else 1
             self._tries = (update_id, count)
             if again and count < MAX_TRIES:
@@ -128,19 +138,23 @@ class Poller:
                 log.warning("satu pesan dilewati: %s", e)
             else:
                 log.exception("satu pesan dilewati")
-        with self._sf() as s:
-            set_state(s, self._offset_key(), update_id + 1)
-        self._offset = update_id + 1
+        self._save_offset(update_id + 1)
 
-    def _offset_key(self) -> str:
-        return f"tg_offset:{self._token.split(':')[0]}"
+    def _save_offset(self, offset: int | None) -> None:
+        with self._sf() as s:
+            set_state(s, f"tg_offset:{_bot_id(self._token)}", offset)
+        self._offset = offset
 
     def _connect(self, token: str) -> None:
+        bot_id = _bot_id(token)
+        with self._sf() as s:
+            self._offset = get_state(s, f"tg_offset:{bot_id}")
+            if get_state(s, "tg_bot") != bot_id:
+                drafts.clear(s)   # nomor pesan dihitung per bot: draf bot lama bisa bentrok dengan pesan di bot ini
+                set_state(s, "tg_bot", bot_id)
         self._token = token
         self._tg = Telegram(token, self._http)
         self._handler = self._make_handler(self._sf, self._tg)
-        with self._sf() as s:
-            self._offset = get_state(s, self._offset_key())
         self._pause = 1
         self._set("connecting")
         self._reader = asyncio.create_task(self._read_loop(self._handler))

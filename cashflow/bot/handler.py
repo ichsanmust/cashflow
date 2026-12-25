@@ -10,12 +10,11 @@ import logging
 import re
 import time
 
-from sqlalchemy.exc import OperationalError
-
 from cashflow import drafts
 from cashflow.ai import images, receipt
 from cashflow.bot import cards, text_input
 from cashflow.bot.telegram import TelegramError
+from cashflow.db import DB_DOWN
 from cashflow.models import Draft
 from cashflow.settings_store import AppSettings, load_settings
 
@@ -28,7 +27,7 @@ HELP = ("Kirim foto struk, bukti transfer, atau slip gaji (gambar atau PDF). "
 NOT_UNDERSTOOD = f"Format tidak dikenali. Contoh:\n{text_input.EXAMPLES}"
 EXPIRED = "Kartu ini sudah tidak berlaku"
 _BUTTON = re.compile(r"d:([0-9]{1,10}):(?:(save|edit|cancel|back)|type:(in|out)|f:(time|description|amount|deduction))")
-SHOW_PAUSES_MAX_S = 60
+MAX_TRIES = 5   # percobaan mengambil satu gambar
 
 
 class Handler:
@@ -37,6 +36,7 @@ class Handler:
         self._tg = telegram
         self._read = read
         self._now = now
+        self._tries: dict[int, int] = {}
         self.wake = asyncio.Event()   # ada gambar baru untuk process_reading
 
     def _settings(self) -> AppSettings:
@@ -73,14 +73,21 @@ class Handler:
             await self._tg.send(chat_id, images.TOO_BIG_FILE)
             return
         with self._sf() as s:
-            d = (drafts.new_reading(s, chat_id, message["message_id"], file["file_id"], message.get("caption"), message["date"])
-                 or drafts.for_message(s, chat_id, message["message_id"]))
-        if d.status == "reading" and d.card_message_id is None:
-            self._set_card(d.id, await self._tg.send(chat_id, READING))
+            known = drafts.for_message(s, chat_id, message["message_id"])
+        if known is None:
+            card = await self._tg.send(chat_id, READING)   # dulu, supaya pembaca gambar selalu punya pesan untuk diganti
+            with self._sf() as s:
+                drafts.new_reading(s, chat_id, message["message_id"], file["file_id"], message.get("caption"),
+                                   message["date"], card)
         self.wake.set()
 
     async def _typed(self, chat_id: int, message: dict) -> None:
         text = message["text"]
+        with self._sf() as s:
+            edited = drafts.edited_by(s, chat_id, message["message_id"])
+        if edited is not None:
+            await self._show(edited.id)
+            return
         tx = text_input.parse(text, message["date"])
         if tx is None and not text.startswith("/"):
             with self._sf() as s:
@@ -88,7 +95,7 @@ class Handler:
                 error = None
                 if d is not None:
                     try:
-                        drafts.apply_edit(s, d, text, message["date"])
+                        drafts.apply_edit(s, d, text, message["date"], message["message_id"])
                     except ValueError as e:
                         error = str(e)
             if d is not None:
@@ -159,16 +166,18 @@ class Handler:
             d = s.get(Draft, draft_id)
             if d is None:
                 return
-            if d.status == "open" and view == "menu":
+            if d.status == "failed":
+                text, buttons = d.problem, []
+            elif d.status == "open" and view == "menu":
                 text, buttons = cards.render_menu(d)
             elif d.status == "open" and view == "prompt" and d.editing:
                 text, buttons = cards.render_prompt(d)
             else:
                 text, buttons = cards.render(d, drafts.warnings(s, d), drafts.problems(d))
-            chat_id, card = d.chat_id, d.card_message_id
-        await self._replace(draft_id, chat_id, card, text, buttons, pre=True)
+            chat_id, card, pre = d.chat_id, d.card_message_id, d.status != "failed"
+        await self._replace(draft_id, chat_id, card, text, buttons, pre)
 
-    async def _replace(self, draft_id: int, chat_id: int, card: int | None, text: str, buttons=None, pre=False) -> None:
+    async def _replace(self, draft_id: int, chat_id: int, card: int | None, text: str, buttons, pre: bool) -> None:
         if card is not None:
             try:
                 return await self._tg.edit(chat_id, card, text, buttons, pre=pre)
@@ -180,18 +189,32 @@ class Handler:
 
     # ---- membaca gambar ------------------------------------------------------------------
     async def process_reading(self) -> None:
-        """Baca semua gambar yang menunggu, satu per satu. TelegramError sementara diteruskan ke pemanggil;
-        draf yang sedang dikerjakan tetap menunggu dan dicoba lagi."""
+        """Baca semua gambar yang menunggu, satu per satu, dan tampilkan hasilnya. Error sementara diteruskan ke
+        pemanggil untuk dicoba lagi; yang belum dibaca atau belum tampil tetap tercatat di database."""
         while True:
             with self._sf() as s:
-                d = drafts.next_reading(s)
-            if d is None:
+                done, d = drafts.next_undelivered(s), drafts.next_reading(s)
+            if done is not None:
+                await self._deliver(done.id)
+            elif d is not None:
+                problem = await self._read_one(d)
+                self._tries.pop(d.id, None)
+                if problem:
+                    with self._sf() as s:
+                        drafts.fail(s, s.get(Draft, d.id), problem)
+            else:
                 return
-            problem = await self._read_one(d)
-            if problem:
-                with self._sf() as s:
-                    drafts.fail(s, s.get(Draft, d.id))
-            await self._until_sent(d, problem)
+
+    async def _deliver(self, draft_id: int) -> None:
+        try:
+            await self._show(draft_id)
+        except TelegramError as e:
+            if e.transient or e.status == 401:
+                raise
+            log.warning("kartu tidak bisa dikirim: %s", e)
+        with self._sf() as s:
+            s.get(Draft, draft_id).undelivered = False
+            s.commit()
 
     async def _read_one(self, d: Draft) -> str | None:
         """None bila berhasil; selain itu penjelasan untuk pemilik."""
@@ -210,28 +233,14 @@ class Handler:
             log.warning("struk gagal dibaca: %s", e)
             return f"Struk gagal dibaca ({e}). Coba kirim ulang.\n\n{MANUAL}"
         except TelegramError as e:
-            if e.transient or e.status in (401, 404):
+            if e.status >= 500:   # bisa jadi hanya file ini: jangan menahan gambar lain selamanya
+                self._tries[d.id] = self._tries.get(d.id, 0) + 1
+            if e.status == 401 or (e.transient and self._tries.get(d.id, 0) < MAX_TRIES):
                 raise
             log.warning("gambar tidak bisa diambil: %s", e)
             return "Gambarnya tidak bisa diambil dari Telegram. Coba kirim ulang."
-        except OperationalError:
+        except DB_DOWN:
             raise
         except Exception:
             log.exception("gagal memproses gambar")
             return f"Terjadi kesalahan saat membaca gambar ini. Coba kirim ulang.\n\n{MANUAL}"
-
-    async def _until_sent(self, d: Draft, problem: str | None) -> None:
-        """Hasil bacanya sudah tersimpan, jadi tunggu sampai Telegram bisa menerimanya."""
-        pause = 1
-        while True:
-            try:
-                if problem is None:
-                    return await self._show(d.id)
-                with self._sf() as s:
-                    card = s.get(Draft, d.id).card_message_id
-                return await self._replace(d.id, d.chat_id, card, problem)
-            except TelegramError as e:
-                if not e.transient:
-                    raise
-                await asyncio.sleep(pause)
-                pause = min(pause * 2, SHOW_PAUSES_MAX_S)

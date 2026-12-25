@@ -65,6 +65,9 @@ class Draft(Base):
     file_id: Mapped[str | None] = mapped_column(String(255), nullable=True)  # id file di Telegram
     caption: Mapped[str | None] = mapped_column(String(255), nullable=True)
     source_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    problem: Mapped[str | None] = mapped_column(String(1000), nullable=True)  # alasan gagal, untuk pemilik
+    undelivered: Mapped[bool] = mapped_column(Boolean, default=False)  # hasil bacanya belum tampil di chat
+    edit_message_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)  # ketikan terakhir yang dipakai
     editing: Mapped[str | None] = mapped_column(String(16), nullable=True)  # isian yang sedang ditunggu dari pemilik
     tx_type: Mapped[str | None] = mapped_column(String(3), nullable=True)
     occurred_ts: Mapped[int | None] = mapped_column(BigInteger, nullable=True)

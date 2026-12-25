@@ -1,7 +1,13 @@
 from pathlib import Path
 
 from sqlalchemy import create_engine
+from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+
+
+# database sedang tidak bisa dihubungi: layak dicoba lagi
+DB_DOWN = (OperationalError, InterfaceError, PoolTimeout)
 
 
 class Base(DeclarativeBase):

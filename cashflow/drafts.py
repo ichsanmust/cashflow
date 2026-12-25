@@ -29,8 +29,10 @@ def _add(s: Session, d: Draft) -> Draft | None:
     return d
 
 
-def new_reading(s: Session, chat_id: int, message_id: int, file_id: str, caption: str | None, now: int) -> Draft | None:
+def new_reading(s: Session, chat_id: int, message_id: int, file_id: str, caption: str | None, now: int,
+                card_message_id: int) -> Draft | None:
     return _add(s, Draft(status="reading", chat_id=chat_id, source_message_id=message_id, file_id=file_id,
+                         card_message_id=card_message_id,
                          caption=clean(caption or "")[:TEXT_MAX].strip() or None, created_ts=now))
 
 
@@ -49,6 +51,16 @@ def next_reading(s: Session) -> Draft | None:
     return s.scalar(select(Draft).where(Draft.status == "reading").order_by(Draft.id).limit(1))
 
 
+def next_undelivered(s: Session) -> Draft | None:
+    """Sudah dibaca, tetapi app mati atau Telegram putus sebelum hasilnya tampil."""
+    return s.scalar(select(Draft).where(Draft.undelivered).order_by(Draft.id).limit(1))
+
+
+def edited_by(s: Session, chat_id: int, message_id: int) -> Draft | None:
+    """Draf yang sudah diubah oleh ketikan ini, supaya update yang diulang tidak dibaca sebagai perintah baru."""
+    return s.scalar(select(Draft).where(Draft.chat_id == chat_id, Draft.edit_message_id == message_id).limit(1))
+
+
 def _move(s: Session, draft_id: int, before: tuple[str, ...], after: str) -> bool:
     """Pindah status hanya bila masih di `before`; False berarti sudah didahului. Tanpa commit."""
     moved = s.execute(update(Draft).where(Draft.id == draft_id, Draft.status.in_(before))
@@ -60,7 +72,7 @@ def fill(s: Session, d: Draft, r: Receipt, source_hash: str) -> None:
     """Hasil baca AI masuk ke draf. Diabaikan bila draf sudah tidak menunggu dibaca."""
     if _move(s, d.id, ("reading",), "open"):
         s.refresh(d)
-        d.source_hash = source_hash
+        d.source_hash, d.undelivered = source_hash, True
         d.tx_type = r.tx_type or "out"
         d.time_guessed = r.occurred_ts is None
         d.occurred_ts = d.created_ts if r.occurred_ts is None else r.occurred_ts
@@ -71,8 +83,10 @@ def fill(s: Session, d: Draft, r: Receipt, source_hash: str) -> None:
     s.refresh(d)
 
 
-def fail(s: Session, d: Draft) -> None:
-    _move(s, d.id, ("reading",), "failed")
+def fail(s: Session, d: Draft, problem: str) -> None:
+    if _move(s, d.id, ("reading",), "failed"):
+        s.refresh(d)
+        d.problem, d.undelivered = problem[:1000], True
     s.commit()
     s.refresh(d)
 
@@ -157,7 +171,7 @@ def editing(s: Session, chat_id: int) -> Draft | None:
                                         Draft.editing.is_not(None)).limit(1))
 
 
-def apply_edit(s: Session, d: Draft, text: str, now: int) -> None:
+def apply_edit(s: Session, d: Draft, text: str, now: int, message_id: int) -> None:
     """Isi yang sedang ditunggu (`d.editing`). ValueError dengan pesan untuk pemilik bila tidak dikenali.
     `now`: waktu ketikannya, untuk menebak tahun."""
     if d.status != "open" or d.editing is None:
@@ -178,7 +192,7 @@ def apply_edit(s: Session, d: Draft, text: str, now: int) -> None:
     elif d.editing == "deduction":
         d.deduction, note = parse_deduction(text)
         d.deduction_note = (note or d.deduction_note) if d.deduction else None
-    d.editing = None
+    d.editing, d.edit_message_id = None, message_id
     s.commit()
 
 
@@ -196,3 +210,8 @@ def cleanup(s: Session, now: int) -> None:
     """Hapus draf lama; transaksi yang sudah tersimpan tidak ikut terhapus."""
     s.execute(delete(Draft).where(Draft.created_ts < now - KEEP_SECONDS))
     s.commit()
+
+
+def clear(s: Session) -> None:
+    """Hapus semua draf tanpa commit; untuk pindah ke bot lain."""
+    s.execute(delete(Draft))
