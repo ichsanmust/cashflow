@@ -156,6 +156,14 @@ async def post_test_telegram(request: Request):
     return await diagnostics.check_telegram(st.telegram_bot_token, st.telegram_chat_id)
 
 
+@router.post("/test/ai", dependencies=mutating)
+async def post_test_ai(request: Request):
+    _cooldown(request, "ai")
+    with request.app.state.session_factory() as s:
+        st = load_settings(s)
+    return await diagnostics.check_ai(st, _now())
+
+
 @router.get("/bot/status", dependencies=authed)
 async def get_bot_status(request: Request):
     poller = request.app.state.poller

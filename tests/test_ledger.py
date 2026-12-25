@@ -7,7 +7,7 @@ from cashflow import ledger
 from cashflow.ledger import TxInput
 from cashflow.models import Transaction
 from cashflow.timeutil import month_range, wib_datetime, wib_ts, year_range
-from tests.conftest import NOW
+from conftest import NOW
 
 
 def at(*parts):
