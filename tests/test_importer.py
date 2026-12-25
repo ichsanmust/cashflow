@@ -53,7 +53,7 @@ def test_same_row_is_recognised_without_its_deduction(session):
     assert p.ready == [] and p.existing == 1
 
 
-@pytest.mark.parametrize("raw", ["1.5", "12.5", "0.5", "25,5", "1,250.5", "Rp 12.5"])
+@pytest.mark.parametrize("raw", ["1.5", "12.5", "0.5", "25,5", "1,250.5", "Rp 12.5", "12.5,-"])
 def test_fraction_is_not_rounded(session, raw):   # 12.500 di sheet berbahasa Inggris bisa terekspor sebagai 12.5
     assert "pecahan" in one(session, "25/12/2026", "Masuk", "x", raw)
     assert "pecahan" in one(session, "25/12/2026", "Masuk", "x", "50000", raw)
@@ -152,6 +152,7 @@ def test_guess_columns():
         for real in ("Tanggal Transaksi", "Waktu transaksi", "Tanggal"):
             assert guess_columns([form_time, real])["time"] == 1
         assert guess_columns([form_time, "x"])["time"] == 0
+    assert guess_columns(["Timestamp (WIB)", "x"])["time"] == 0
     assert set(guess_columns(["a", "b"]).values()) == {None}
 
 
@@ -176,6 +177,16 @@ def test_bad_columns(session, columns):
 def test_bad_order(session):
     with pytest.raises(ValueError):
         plan(session, CSV, COLS, "ymd")
+
+
+def test_mixed_notes_are_sent_together(session):
+    from sqlalchemy import event
+    text = "a,b,c,d,e,f\n" + "".join(f"25/12/2026,Masuk,x{i},50,{'5,pajak' if i % 2 else ','}\n" for i in range(50))
+    p, seen = plan(session, text, FULL, "dmy"), []
+    event.listen(session.get_bind(), "before_cursor_execute", lambda *a: seen.append(a[2]))
+    commit(session, p, NOW)
+    assert len([q for q in seen if q.startswith("INSERT")]) == 1
+    assert session.query(Transaction).filter_by(deduction_note=None).count() == 25
 
 
 def test_large_file_is_quick(session):

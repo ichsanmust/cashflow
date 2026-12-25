@@ -26,9 +26,9 @@ _TYPES = {"masuk": "in", "pemasukan": "in", "keluar": "out", "pengeluaran": "out
 _NAMES = {"time": ("waktu", "tanggal", "tgl", "date"), "type": ("tipe", "jenis", "type"),
           "description": ("keterangan", "deskripsi", "description"), "amount": ("nilai", "nominal", "jumlah", "amount")}
 # waktu pengisian Google Form: dipakai hanya bila tidak ada kolom waktu transaksi
-_FORM_TIME = (["timestamp"], ["stempel", "waktu"], ["cap", "waktu"])
+_FORM_TIME = ({"timestamp"}, {"stempel", "waktu"}, {"cap", "waktu"})
 _ORDERS = {"dmy": "hari/bulan", "mdy": "bulan/hari"}
-_FRACTION = re.compile(r"[.,]([0-9]{1,2})(?:\s*rupiah)?$", re.IGNORECASE)
+_FRACTION = re.compile(r"[.,]([0-9]{1,2})(?:[.,]-)?(?:\s*rupiah)?$", re.IGNORECASE)
 _TINY = 100
 _CLOCK = r"(?:[T\s]+([0-9]{1,2})[:.]([0-9]{2})(?:[:.]([0-9]{2}))?\s*([ap]m)?)?"
 _DATE = re.compile(r"([0-9]{1,2})[/.-]([0-9]{1,2})[/.-]([0-9]{4}|[0-9]{2})" + _CLOCK, re.IGNORECASE)
@@ -66,7 +66,7 @@ def guess_columns(headers: list[str]) -> dict:
             if out[name] is None:
                 out[name] = i
     used = {i for i in out.values() if i is not None}
-    form = [i for i, w in enumerate(words) if w in _FORM_TIME]
+    form = [i for i, w in enumerate(words) if any(f <= set(w) for f in _FORM_TIME)]
     for name, names in _NAMES.items():
         exact = [i for n in names for i, w in enumerate(words) if w == [n]]
         partial = [i for n in names for i, w in enumerate(words) if n in w]

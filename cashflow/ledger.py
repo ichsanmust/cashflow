@@ -102,7 +102,8 @@ def create_many(s: Session, txs: Iterable[TxInput], now: int) -> None:
         rows.append(dict(tx_type=t.tx_type, occurred_ts=t.occurred_ts, description=t.description, amount=t.amount,
                          deduction=t.deduction, deduction_note=t.deduction_note, created_ts=now, updated_ts=now))
     if rows:
-        s.execute(insert(Transaction), rows)
+        # render_nulls: tanpa ini baris dengan dan tanpa catatan dikirim terpisah-pisah
+        s.execute(insert(Transaction).execution_options(render_nulls=True), rows)
 
 
 def update(s: Session, tx_id: int, tx: TxInput, now: int) -> Transaction:
