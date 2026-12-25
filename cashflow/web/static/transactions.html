@@ -15,7 +15,11 @@
       <h3>Transaksi</h3>
       <button type="button" class="btn primary" id="add">Tambah</button>
     </div>
-    <div class="month-nav">
+    <div class="search">
+      <input type="search" id="search" maxlength="100" autocomplete="off" enterkeyhint="search" placeholder="Cari keterangan atau nominal" aria-label="Cari transaksi di semua bulan">
+    </div>
+    <p class="found" id="found" aria-live="polite" hidden></p>
+    <div class="month-nav" id="month-nav">
       <button type="button" class="pill" id="prev" aria-label="Bulan sebelumnya">&lsaquo;</button>
       <strong id="month-name" aria-live="polite"></strong>
       <button type="button" class="pill" id="next" aria-label="Bulan berikutnya">&rsaquo;</button>
@@ -28,6 +32,11 @@
     </div>
     <div role="status" id="notice" style="margin: 0 18px 12px" hidden></div>
     <div id="list"><div class="table-loading"><span class="spinner" aria-hidden="true"></span><span>Memuat&hellip;</span></div></div>
+    <nav class="pager" id="pager" aria-label="Halaman daftar" hidden>
+      <button type="button" class="btn" id="page-prev">Sebelumnya</button>
+      <span class="num" id="page-text" aria-live="polite"></span>
+      <button type="button" class="btn" id="page-next">Berikutnya</button>
+    </nav>
   </section>
 </main>
 <script type="module" src="/static/transactions.js"></script>

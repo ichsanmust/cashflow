@@ -183,6 +183,8 @@ for (const btn of $("years-lines").children) {
   });
 }
 paintLines();
+// kartu terlipat tidak punya lebar, jadi chart-nya digambar saat dibuka
+for (const id of ["chart-sec", "years-sec"]) $(id).addEventListener("toggle", renderCharts);
 let lastWidth = 0;
 new ResizeObserver(([entry]) => {
   const w = Math.round(entry.contentRect.width);
