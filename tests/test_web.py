@@ -181,3 +181,7 @@ def test_app_css_braces_balance():
         depth += {"{": 1, "}": -1}.get(ch, 0)
         assert depth >= 0, "ada '}' tanpa pasangan"
     assert depth == 0, f"{depth} blok belum ditutup"
+
+
+def test_static_files_are_revalidated(client):
+    assert client.get("/static/shell.js").headers["cache-control"] == "no-cache"

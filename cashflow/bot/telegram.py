@@ -125,6 +125,6 @@ class Telegram:
                     out += chunk
                     if len(out) > MAX_BYTES:
                         break
-        except httpx.HTTPError as e:
-            raise TelegramError(0, type(e).__name__) from None
+        except httpx.HTTPError as e:   # getFile baru saja berhasil, jadi bukan soal koneksi secara umum
+            raise TelegramError(504, type(e).__name__) from None
         return bytes(out)

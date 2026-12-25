@@ -5,6 +5,7 @@ Struk panjang dipotong mendatar, bukan dikecilkan utuh: API AI mengecilkan sendi
 tulisannya tidak terbaca. Potongannya bertumpang tindih supaya tidak ada baris yang terbelah di batas."""
 from __future__ import annotations
 
+import math
 import threading
 import warnings
 from io import BytesIO
@@ -14,6 +15,7 @@ from PIL import Image, ImageOps
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_PIXELS = 50_000_000
+MAX_DECODED = 20_000_000   # piksel yang benar-benar dibuka; service dibatasi 512 MB
 MAX_PAGES = 3
 # 1000x1200 = 1548 token gambar; API Claude mengecilkan gambar yang lebih dari 1568
 WIDTH, HEIGHT, OVERLAP = 1000, 1200, 100
@@ -28,8 +30,28 @@ NOT_AN_IMAGE = "File ini tidak didukung. Kirim gambar JPG, PNG, WebP, atau PDF."
 TOO_LONG = "Gambar ini terlalu panjang. Potong dulu menjadi beberapa gambar, lalu kirim satu per satu."
 
 
+TOO_BIG = "Ukuran gambar ini terlalu besar. Kirim sebagai foto, bukan sebagai file."
+
+
 class Unsupported(Exception):
     """File tidak bisa dibaca; pesannya ditujukan ke pemilik."""
+
+
+def _count(width: int, height: float) -> int:
+    """Berapa potongan yang dihasilkan _split."""
+    if width > WIDTH:
+        height = height * WIDTH / width
+    return max(1, math.ceil((height - OVERLAP) / (HEIGHT - OVERLAP)))
+
+
+def _upright(im: Image.Image) -> tuple[int, int]:
+    turned = False
+    if im.format in ("JPEG", "MPO"):   # PNG menaruhnya di akhir file, jadi harus dibuka dulu
+        try:
+            turned = im.getexif().get(0x0112, 1) >= 5
+        except Exception:
+            pass   # EXIF rusak: exif_transpose di bawah yang menilai
+    return (im.height, im.width) if turned else im.size
 
 
 def _open_image(data: bytes) -> Image.Image:
@@ -38,20 +60,27 @@ def _open_image(data: bytes) -> Image.Image:
             warnings.simplefilter("ignore", Image.DecompressionBombWarning)  # MAX_PIXELS di bawah lebih ketat
             im = Image.open(BytesIO(data), formats=("JPEG", "PNG", "WEBP"))
     except Image.DecompressionBombError:
-        raise Unsupported("Ukuran gambar ini terlalu besar.") from None
+        raise Unsupported(TOO_BIG) from None
     except Exception:
         raise Unsupported(NOT_AN_IMAGE) from None
+    # Semua batas diperiksa dari kepala file, sebelum pikselnya dibuka di memori.
+    if _count(*_upright(im)) > MAX_PARTS:
+        raise Unsupported(TOO_LONG)
     if im.width * im.height > MAX_PIXELS:
-        raise Unsupported("Ukuran gambar ini terlalu besar.")
+        raise Unsupported(TOO_BIG)
+    if im.format in ("JPEG", "MPO"):
+        im.draft(None, (WIDTH * 3 // 2, WIDTH * 3 // 2))   # foto besar langsung dibuka dalam ukuran 1/2, 1/4, atau 1/8
+    if im.width * im.height > MAX_DECODED:
+        raise Unsupported(TOO_BIG)
     try:
-        im = ImageOps.exif_transpose(im)
+        ImageOps.exif_transpose(im, in_place=True)
         if im.mode.startswith("I"):   # hasil scan 16-bit: convert() biasa memotong abu-abu menjadi putih
             im = im.convert("I").point(lambda v: v * (1 / 257)).convert("L")
         if im.has_transparency_data:
-            rgba = im.convert("RGBA")
+            rgba = im if im.mode == "RGBA" else im.convert("RGBA")
             im = Image.new("RGB", rgba.size, "white")
             im.paste(rgba, mask=rgba.getchannel("A"))
-        return im.convert("RGB")
+        return im if im.mode == "RGB" else im.convert("RGB")
     except Exception:
         raise Unsupported("Gambar ini rusak atau tidak lengkap. Coba kirim ulang.") from None
 
@@ -68,13 +97,10 @@ def _pdf_pages(data: bytes) -> list[Image.Image]:
             doc.init_forms()   # tanpa ini isian formulir PDF tidak ikut tergambar
             if not 1 <= len(doc) <= MAX_PAGES:
                 raise Unsupported(f"PDF maksimal {MAX_PAGES} halaman.")
-            out = []
-            for page in doc:
-                w, h = page.get_size()
-                if w <= 0 or h / w * WIDTH > MAX_PARTS * HEIGHT:
-                    raise Unsupported(TOO_LONG)
-                out.append(page.render(scale=WIDTH / w).to_pil().convert("RGB"))
-            return out
+            sizes = [page.get_size() for page in doc]
+            if any(w <= 0 for w, _ in sizes) or sum(_count(WIDTH, h / w * WIDTH) for w, h in sizes) > MAX_PARTS:
+                raise Unsupported(TOO_LONG)
+            return [page.render(scale=WIDTH / w).to_pil().convert("RGB") for page, (w, _) in zip(doc, sizes)]
         except pdfium.PdfiumError:
             raise Unsupported("PDF ini rusak atau tidak bisa dibuka.") from None
         finally:

@@ -83,6 +83,19 @@ def fill(s: Session, d: Draft, r: Receipt, source_hash: str) -> None:
     s.refresh(d)
 
 
+def opening(s: Session, draft_id: int) -> int:
+    """Catat sebelum membuka gambarnya; hasilnya berapa kali ini dimulai tanpa pernah selesai."""
+    d = s.get(Draft, draft_id)
+    d.attempts += 1
+    s.commit()
+    return d.attempts
+
+
+def opened(s: Session, draft_id: int) -> None:
+    s.get(Draft, draft_id).attempts = 0
+    s.commit()
+
+
 def fail(s: Session, d: Draft, problem: str) -> None:
     if _move(s, d.id, ("reading",), "failed"):
         s.refresh(d)

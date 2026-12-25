@@ -77,4 +77,5 @@ class Draft(Base):
     deduction_note: Mapped[str | None] = mapped_column(String(255), nullable=True)
     printed_total: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     time_guessed: Mapped[bool] = mapped_column(Boolean, default=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)  # berapa kali app mati saat membuka gambarnya
     created_ts: Mapped[int] = mapped_column(BigInteger, index=True)  # waktu pesan di Telegram

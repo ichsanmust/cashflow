@@ -43,6 +43,8 @@ class SecurityHeaders:
         extra = [*_BASE_HEADERS, (b"content-security-policy", CSP)]
         if self.hsts:
             extra.append(HSTS)
+        if scope["path"].startswith("/static/"):   # tanya server dulu, supaya update tidak tercampur file lama
+            extra.append((b"cache-control", b"no-cache"))
 
         async def send_with_headers(message):
             if message["type"] == "http.response.start":

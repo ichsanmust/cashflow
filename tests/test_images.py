@@ -46,6 +46,9 @@ def heic_header():
     return b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic" + b"\x00" * 50
 
 
+LONG_PNG = encode(Image.new("L", (500, 20_000)), "PNG")
+
+
 def sizes(parts):
     out = []
     for p in parts:
@@ -117,6 +120,32 @@ def test_filled_pdf_form_is_visible():
     assert max(Image.open(BytesIO(prepare(out)[0])).getpixel((500, 500))) < 100
 
 
+def test_big_photo_is_decoded_small(monkeypatch):
+    """Foto 48 MP yang didekode utuh menghabiskan batas memori service."""
+    seen, transpose = [], images.ImageOps.exif_transpose
+
+    def spy(im, **kw):
+        seen.append(im.size)
+        return transpose(im, **kw)
+    monkeypatch.setattr(images.ImageOps, "exif_transpose", spy)
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    parts = prepare(encode(Image.new("RGB", (8000, 6000), "white"), exif=exif))
+    assert seen == [(2000, 1500)] and sizes(parts)[0][0] == 1000 and len(parts) == 2
+
+
+def test_too_long_is_known_before_decoding(monkeypatch):
+    monkeypatch.setattr(Image.Image, "load", lambda self: pytest.fail("didekode"))
+    with pytest.raises(Unsupported, match="panjang"):
+        prepare(LONG_PNG)
+
+
+def test_long_pdf_is_refused_before_drawing(monkeypatch):
+    monkeypatch.setattr(pdfium.PdfPage, "render", lambda *a, **kw: pytest.fail("digambar"))
+    with pytest.raises(Unsupported, match="panjang"):
+        prepare(pdf(3, (100, 600)))
+
+
 def test_16_bit_scan_keeps_its_greys():
     part = prepare(encode(Image.new("I;16", (50, 50), 40_000), "PNG"))[0]
     assert 145 < Image.open(BytesIO(part)).getpixel((25, 25))[0] < 165
@@ -134,8 +163,9 @@ def test_total_size_is_capped():
     (b"bukan gambar", "JPG"), (b"", "JPG"), (heic_header(), "HEIC"), (locked_pdf(), "password"),
     (pdf(4), "3 halaman"), (b"%PDF-1.4 rusak", "rusak"), (jpeg(200, 200)[:-300], "rusak"),
     (jpeg(500, 20000), "panjang"), (b"\xff\xd8\xff" + b"x" * (10 * 1024 * 1024), "10 MB"),
-    (encode(Image.new("1", (10_000, 6_000)), "PNG"), "besar")],
-    ids=["teks", "kosong", "heic", "pdf-password", "pdf-4", "pdf-rusak", "jpg-rusak", "panjang", "10mb", "piksel"])
+    (encode(Image.new("1", (10_000, 6_000)), "PNG"), "besar"),
+    (encode(Image.new("1", (6_000, 4_000)), "PNG"), "sebagai foto")],
+    ids=["teks", "kosong", "heic", "pdf-password", "pdf-4", "pdf-rusak", "jpg-rusak", "panjang", "10mb", "piksel", "png-besar"])
 def test_unsupported(data, word):
     with pytest.raises(Unsupported, match=word):
         prepare(data)

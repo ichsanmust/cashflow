@@ -50,6 +50,7 @@ class Server:
 class FakeHandler:
     fail = []
     handled = []
+    told = []
     readings = 0
 
     def __init__(self, sf, tg):
@@ -60,6 +61,10 @@ class FakeHandler:
         if type(self).fail:
             raise type(self).fail.pop(0)
 
+    async def sorry(self, update):
+        type(self).told.append(update["update_id"])
+        raise TelegramError(0, "ConnectError")   # memberi tahu pun gagal: putarannya tetap jalan
+
     async def process_reading(self):
         type(self).readings += 1
 
@@ -67,7 +72,7 @@ class FakeHandler:
 class Setup:
     def __init__(self, sf, *answers):
         self.sf, self.server, self.pauses = sf, Server(*answers), []
-        FakeHandler.fail, FakeHandler.handled, FakeHandler.readings = [], [], 0
+        FakeHandler.fail, FakeHandler.handled, FakeHandler.told, FakeHandler.readings = [], [], [], 0
         self.on_sleep = lambda: None
         self.poller = Poller(sf, http=httpx.AsyncClient(transport=httpx.MockTransport(self.server)), sleep=self.sleep,
                              make_handler=FakeHandler)
@@ -197,7 +202,7 @@ async def test_update_that_keeps_failing_is_skipped_eventually(make):
     x = make(*[ok([{"update_id": 7}])] * 5)
     FakeHandler.fail = [TelegramError(500, "x")] * 5
     await x.run(lambda: len(x.server.polls) == 6)
-    assert FakeHandler.handled == [7] * 5 and x.server.polls[5][1]["offset"] == 8
+    assert FakeHandler.told == [7] and FakeHandler.handled == [7] * 5 and x.server.polls[5][1]["offset"] == 8
 
 
 async def test_status_for_401_and_409(make):
@@ -210,6 +215,13 @@ async def test_status_for_401_and_409(make):
     await y.run(lambda: len(y.server.polls) == 2)
     assert seen == [{"state": "conflict",
                      "detail": "Token ini sedang dipakai app lain. Matikan Bot aktif di salah satunya."}] and y.pauses == [30]
+
+
+async def test_rejected_token_is_tried_again_later(make, monkeypatch):
+    monkeypatch.setattr(poller_module, "BAD_TOKEN_S", 0)
+    x = make(error(401, "Unauthorized"), ok([]))
+    status = await x.run(lambda: len(x.server.polls) == 3)
+    assert status["state"] == "ok"
 
 
 async def test_network_failure_backs_off_and_recovers(make):
@@ -339,3 +351,14 @@ async def test_odd_answers_become_errors_without_token(answer):
     with pytest.raises(TelegramError) as e:
         await client(lambda r: answer).get_updates(None, 0)
     assert TOKEN not in str(e.value)
+
+
+async def test_download_that_breaks_after_getfile_is_about_the_file():
+    """Harus terhitung (>= 500), supaya satu file yang selalu putus tidak menahan gambar lain."""
+    def answer(req):
+        if "getFile" in req.url.path:
+            return ok({"file_path": "x.jpg"})
+        raise httpx.ReadTimeout(TOKEN)
+    with pytest.raises(TelegramError) as e:
+        await client(answer).download("f")
+    assert e.value.status == 504 and TOKEN not in str(e.value)

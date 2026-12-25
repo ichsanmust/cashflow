@@ -1,3 +1,4 @@
+import gzip
 import importlib.util
 import subprocess
 from datetime import datetime
@@ -101,3 +102,13 @@ def test_seed_dev_refuses_a_server(monkeypatch):
     monkeypatch.setattr(seed, "get_env", lambda: type("E", (), {"cookie_secure": True, "database_url": "x"}))
     with pytest.raises(SystemExit, match="COOKIE_SECURE"):
         seed.main()
+
+
+def test_full_backup_keeps_id_counters_and_schema_file_does_not(tmp_path, monkeypatch):
+    """Tanpa penghitung id, draf baru setelah restore memakai id lama yang masih tercatat di transactions.draft_id."""
+    def dump(url, *args):
+        return b"CREATE TABLE `drafts` (...) ENGINE=InnoDB AUTO_INCREMENT=11 DEFAULT;\n" if "--no-data" in args else b"INSERT;\n"
+    monkeypatch.setattr(db, "_dump", dump)
+    schema, full = db.backup("mysql+pymysql://u:p@h/d", tmp_path / "b")
+    assert b"AUTO_INCREMENT" not in schema.read_bytes()
+    assert b"AUTO_INCREMENT=11" in gzip.decompress(full.read_bytes())

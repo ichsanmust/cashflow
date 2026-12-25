@@ -19,6 +19,7 @@ log = logging.getLogger(__name__)
 POLL_TIMEOUT_S = 25
 IDLE_S = 3               # jeda melihat ulang setting saat bot mati atau token salah
 CONFLICT_S = 30
+BAD_TOKEN_S = 300        # token yang ditolak dicoba lagi: penolakannya bisa hanya gangguan sesaat
 MAX_PAUSE_S = 60
 MAX_TRIES = 5            # satu update yang terus gagal akhirnya dilewati
 CLEANUP_S = 86400
@@ -46,6 +47,7 @@ class Poller:
         self._pause = 1
         self._tries: tuple[int, int] = (0, 0)   # (update_id, berapa kali gagal)
         self._cleaned = float("-inf")
+        self._rejected = 0.0
 
     def status(self) -> dict:
         return {"state": self._state, "detail": self._detail}
@@ -80,6 +82,7 @@ class Poller:
     async def _telegram_failed(self, e: TelegramError) -> None:
         if e.status in (401, 404):   # 404: bentuk tokennya salah
             self._set("bad_token", BAD_TOKEN)
+            self._rejected = time.monotonic()
         elif e.status == 409:
             self._set("conflict", CONFLICT)
             await self._sleep(CONFLICT_S)
@@ -107,7 +110,7 @@ class Poller:
         if not token:
             self._set("off")
             return await self._sleep(IDLE_S)
-        if self._state == "bad_token":
+        if self._state == "bad_token" and time.monotonic() - self._rejected < BAD_TOKEN_S:
             return await self._sleep(IDLE_S)
         # belum pernah terhubung: jangan menunggu pesan dulu, supaya status di Setting cepat benar
         updates = await self._tg.get_updates(self._offset, POLL_TIMEOUT_S if self._state == "ok" else 0)
@@ -138,6 +141,10 @@ class Poller:
                 log.warning("satu pesan dilewati: %s", e)
             else:
                 log.exception("satu pesan dilewati")
+            try:
+                await self._handler.sorry(update)
+            except Exception as failed:
+                log.warning("pemilik tidak bisa diberi tahu: %s", type(failed).__name__)
         self._save_offset(update_id + 1)
 
     def _save_offset(self, offset: int | None) -> None:

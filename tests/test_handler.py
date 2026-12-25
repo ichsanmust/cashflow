@@ -430,3 +430,40 @@ async def test_database_error_keeps_image_waiting(session_factory):
     with pytest.raises(OperationalError):
         await bot.photo()
     assert bot.rows(Draft)[0].status == "reading"
+
+
+async def test_image_that_kills_the_app_is_given_up(bot, monkeypatch):
+    """App yang mati saat membuka gambar tidak boleh mengulang gambar yang sama selamanya."""
+    class Killed(BaseException):
+        pass
+
+    def die(data):
+        raise Killed
+    monkeypatch.setattr(handler_module.images, "prepare", die)
+    monkeypatch.setattr(handler_module.drafts, "opened", lambda *a: None)   # proses mati: tidak sempat dicatat
+    with pytest.raises(Killed):
+        await bot.photo()
+    with pytest.raises(Killed):
+        await _restart(bot)
+    await _restart(bot)
+    assert bot.rows(Draft)[0].status == "failed" and "tidak bisa dibuka" in bot.tg.last
+
+
+async def test_network_trouble_is_not_counted_against_the_image(bot):
+    for _ in range(4):
+        bot.tg.fail = [("download", TelegramError(0, "ConnectError"))]
+        with pytest.raises(TelegramError):
+            await (bot.photo() if not bot.rows(Draft) else bot.h.process_reading())
+    await bot.h.process_reading()
+    assert bot.rows(Draft)[0].status == "open" and bot.rows(Draft)[0].attempts == 0
+
+
+async def test_owner_is_told_when_an_update_is_skipped(bot):
+    message = bot.msg(text="kopi")
+    await bot.h.sorry(message)
+    assert "Gagal diproses" in bot.tg.last
+    await bot.h.sorry({"callback_query": {"id": "1", "from": {"id": OWNER}, "message": message["message"]}})
+    assert "Gagal diproses" in bot.tg.toasts[-1]
+    n = len(bot.tg.calls)
+    await bot.h.sorry(bot.msg(sender=5, text="x"))
+    assert len(bot.tg.calls) == n

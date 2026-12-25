@@ -87,13 +87,14 @@ def backup(url_text: str, out: Path, full_only: bool = False) -> list[Path]:
     url = make_url(url_text)
     out.mkdir(parents=True, exist_ok=True, mode=0o755 if out == INIT else 0o700)
     name = stamp()
-    schema = re.sub(rb" AUTO_INCREMENT=\d+", b"", _dump(url, "--no-data", url.database))
+    schema = _dump(url, "--no-data", url.database)
     made = []
     if not full_only:
         version = _dump(url, "--no-create-info", url.database, "alembic_version")
         path = out / f"{name}_schema.sql"
-        path.write_bytes(schema + version)
+        path.write_bytes(re.sub(rb" AUTO_INCREMENT=\d+", b"", schema) + version)
         made.append(path)
+    # AUTO_INCREMENT stays in: transactions.draft_id outlives its draft, so ids must never be reused
     # login sessions stay out: a restored copy asks everyone to log in again
     data = _dump(url, "--no-create-info", f"--ignore-table={url.database}.user_sessions", url.database)
     path = out / f"{name}_full.sql.gz"

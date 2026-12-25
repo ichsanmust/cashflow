@@ -29,6 +29,9 @@ EXPIRED = "Kartu ini sudah tidak berlaku"
 _BUTTON = re.compile(r"d:([0-9]{1,10}):(?:(save|edit|cancel|back)|type:(in|out)|f:(time|description|amount|deduction))")
 BAD_TOKEN = (401, 404)   # 404: bentuk tokennya salah; gambarnya dibaca setelah token diperbaiki
 MAX_TRIES = 5   # percobaan mengambil satu gambar
+MAX_CRASHES = 2   # app mati saat membuka gambar yang sama, misalnya kehabisan memori
+CRASHED = "Gambar ini tidak bisa dibuka. Potong bagian struknya saja, lalu kirim sebagai foto."
+SKIPPED = "Gagal diproses. Coba lagi."
 
 
 class Handler:
@@ -67,6 +70,17 @@ class Handler:
             await self._typed(chat["id"], message)
         else:
             await self._tg.send(chat["id"], HELP)
+
+    async def sorry(self, update: dict) -> None:
+        """Beri tahu pemilik bahwa pesan atau tombolnya dilewati karena error."""
+        query = update.get("callback_query")
+        sender = ((query or update.get("message") or {}).get("from") or {}).get("id")
+        if sender is None or str(sender) != self._settings().telegram_chat_id:
+            return
+        if query:
+            await self._tg.answer(query["id"], SKIPPED)
+        else:
+            await self._tg.send(sender, SKIPPED)
 
     async def _image(self, chat_id: int, message: dict) -> None:
         file = message.get("document") or max(message["photo"], key=lambda p: p["width"] * p["height"])
@@ -221,7 +235,14 @@ class Handler:
         """None bila berhasil; selain itu penjelasan untuk pemilik."""
         try:
             data = await self._tg.download(d.file_id)
-            parts = await asyncio.to_thread(images.prepare, data)
+            with self._sf() as s:
+                if drafts.opening(s, d.id) > MAX_CRASHES:
+                    return CRASHED
+            try:
+                parts = await asyncio.to_thread(images.prepare, data)
+            finally:
+                with self._sf() as s:
+                    drafts.opened(s, d.id)
             r = await self._read(self._settings(), parts, d.created_ts)
             with self._sf() as s:
                 drafts.fill(s, s.get(Draft, d.id), r, hashlib.sha256(data).hexdigest())
