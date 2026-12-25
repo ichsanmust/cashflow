@@ -221,6 +221,8 @@ Di Mac, pemilik **mematikan "Bot aktif" di halaman Setting lalu menekan Simpan d
 scp "database/init/<waktu>_full.sql.gz" <user_ssh>@<IP_VPS>:cashflow_full.sql.gz
 ```
 
+Di VPS nama databasenya selalu `cashflow`. File backup tidak memuat nama database, jadi bisa langsung diimpor walaupun di Mac namanya berbeda.
+
 Agent mengimpor di VPS. Blok ini berhenti sendiri bila database tidak kosong:
 
 ```bash

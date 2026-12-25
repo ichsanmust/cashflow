@@ -29,20 +29,21 @@ git log --oneline -- cashflow/auth.py
 
 ### Perbaikan bug
 
-- Biaya admin di bukti transfer tidak lagi mengurangi pemasukan, juga bila tipenya salah tap lalu dikoreksi; potongan yang diketik sendiri tetap dipakai (migrasi 0006). Form web membandingkan total di struk dengan hitungan setelah tipe dipilih. Detail: [spec bagian 6](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: belum
+- Biaya admin di bukti transfer tidak lagi mengurangi pemasukan, juga bila tipenya salah tap lalu dikoreksi; potongan yang diketik sendiri tetap dipakai (migrasi 0006). Form web membandingkan total di struk dengan hitungan setelah tipe dipilih. Detail: [spec bagian 6](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: lokal sejak 2026-12-25; VPS belum
 - `scripts/local.sh db` berhenti sebelum mengubah apa pun bila nama database atau user MySQL sudah dipakai app lain.
 
 ### Fitur
 
-- Tampilan disesuaikan untuk Lenovo Legion Tab Gen 3 (tegak dan mendatar) dan iPhone 15 Pro: tombol dan isian minimal 44 px di layar sentuh, dan isi tidak tertutup Dynamic Island saat iPhone mendatar. Detail: [spec bagian 7](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: belum
-- Resume dibuka dengan kartu bulan berjalan (sisa, masuk, keluar, dibanding bulan lalu sampai tanggal yang sama), dan transaksi dari gambar punya ikon i berisi token AI-nya (migrasi 0008). Detail: [spec bagian 7](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: belum
-- Resume menampilkan token input dan output AI per bulan dan per tahun, dicatat setiap kali gambar dibaca (migrasi 0007). Detail: [spec bagian 7](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: belum
-- Halaman diperbarui langsung lewat WebSocket, struk bisa diseret atau ditempel dengan progress, dan impor data lama menerima Excel (.xlsx) selain CSV. File yang diunggah tidak disimpan. Detail: [spec bagian 7 dan 8](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: belum
-- Halaman Setting disamakan dengan BTC AI Bot: isian terlipat, toggle hapus token dan chat ID, beberapa koneksi AI yang bisa dikelola, serta kartu koneksi aktif dan tes Telegram di kanan. Koneksi AI lama dipindah otomatis (migrasi 0005). Detail: [spec bagian 7](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: belum
-- Kartu bot punya tombol Pemasukan dan Pengeluaran (bukti transfer harus dipilih dulu), setting nama pemilik dihapus, dan form Tambah di web bisa diisi dari upload struk. Detail: [spec bagian 6 dan 7](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: belum
-- `47b4319..2e86b48` Versi pertama: struk, bukti transfer, atau slip gaji yang di-share ke bot Telegram (atau diketik) menjadi kartu yang baru tersimpan setelah ditekan Simpan; halaman Resume, Transaksi, dan Setting di web; setting dengan token dan API key terenkripsi; impor CSV data lama. Detail: [specs/2026-12-25-cashflow-design.md](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: belum
-- `47b4319` Kerangka app Cashflow: login satu pengguna, halaman awal di port 8003, `/api/health`, migrasi database, dan skrip lokal. Detail: [specs/2026-12-25-cashflow-design.md](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: belum
+- Tampilan disesuaikan untuk Lenovo Legion Tab Gen 3 (tegak dan mendatar) dan iPhone 15 Pro: tombol dan isian minimal 44 px di layar sentuh, dan isi tidak tertutup Dynamic Island saat iPhone mendatar. Detail: [spec bagian 7](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: lokal sejak 2026-12-25; VPS belum
+- Resume dibuka dengan kartu bulan berjalan (sisa, masuk, keluar, dibanding bulan lalu sampai tanggal yang sama), dan transaksi dari gambar punya ikon i berisi token AI-nya (migrasi 0008). Detail: [spec bagian 7](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: lokal sejak 2026-12-25; VPS belum
+- Resume menampilkan token input dan output AI per bulan dan per tahun, dicatat setiap kali gambar dibaca (migrasi 0007). Detail: [spec bagian 7](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: lokal sejak 2026-12-25; VPS belum
+- Halaman diperbarui langsung lewat WebSocket, struk bisa diseret atau ditempel dengan progress, dan impor data lama menerima Excel (.xlsx) selain CSV. File yang diunggah tidak disimpan. Detail: [spec bagian 7 dan 8](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: lokal sejak 2026-12-25; VPS belum
+- Halaman Setting disamakan dengan BTC AI Bot: isian terlipat, toggle hapus token dan chat ID, beberapa koneksi AI yang bisa dikelola, serta kartu koneksi aktif dan tes Telegram di kanan. Koneksi AI lama dipindah otomatis (migrasi 0005). Detail: [spec bagian 7](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: lokal sejak 2026-12-25; VPS belum
+- Kartu bot punya tombol Pemasukan dan Pengeluaran (bukti transfer harus dipilih dulu), setting nama pemilik dihapus, dan form Tambah di web bisa diisi dari upload struk. Detail: [spec bagian 6 dan 7](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: lokal sejak 2026-12-25; VPS belum
+- `47b4319..2e86b48` Versi pertama: struk, bukti transfer, atau slip gaji yang di-share ke bot Telegram (atau diketik) menjadi kartu yang baru tersimpan setelah ditekan Simpan; halaman Resume, Transaksi, dan Setting di web; setting dengan token dan API key terenkripsi; impor CSV data lama. Detail: [specs/2026-12-25-cashflow-design.md](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: lokal sejak 2026-12-25; VPS belum
+- `47b4319` Kerangka app Cashflow: login satu pengguna, halaman awal di port 8003, `/api/health`, migrasi database, dan skrip lokal. Detail: [specs/2026-12-25-cashflow-design.md](superpowers/specs/2026-12-25-cashflow-design.md). Deploy: lokal sejak 2026-12-25; VPS belum
 
 ### Dokumen
 
+- Panduan lokal dan VPS: nama database bawaan `cashflow`, sama dengan nama app. Restore di Mac memakai nama dari `.env`, supaya tidak menimpa database app lain. Detail: [deploy-local.md](deploy-local.md)
 - `a2f5842`, `677538b` README, panduan deploy lokal dan VPS (baru dan berdampingan dengan kedua app BTC), prompt agent, panduan database, serta contoh service systemd dan Caddyfile. Detail: [deploy-vps-existing.md](deploy-vps-existing.md)

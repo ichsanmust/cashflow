@@ -100,7 +100,7 @@ for k in DATABASE_URL APP_HOST APP_PORT COOKIE_SECURE; do
 scripts/local.sh db
 ```
 
-Meminta **password root MySQL** (diketik di terminal, tidak tersimpan), membuat database `cashflow` (utf8mb4) dan user `cashflow_user` sesuai `DATABASE_URL`, lalu menjalankan migrasi. Aman diulang: bila user sudah ada, passwordnya disamakan dengan `.env`. Bila skrip menulis **STOP: nama ini sudah dipakai app lain**, tidak ada yang diubah: ganti nama user dan database di `DATABASE_URL` (misalnya keduanya `cashflow_app`), lalu ulangi.
+Meminta **password root MySQL** (diketik di terminal, tidak tersimpan), membuat database `cashflow` (utf8mb4) dan user `cashflow_user` sesuai `DATABASE_URL`, lalu menjalankan migrasi. Aman diulang: bila user sudah ada, passwordnya disamakan dengan `.env`. Bila skrip menulis **STOP: nama ini sudah dipakai app lain**, tidak ada yang diubah: ganti nama user dan database di `DATABASE_URL` dengan nama lain yang belum dipakai, lalu ulangi. Nama bawaan untuk pemasangan baru tetap `cashflow`, sama dengan nama app; nama lain hanya berlaku di Mac itu dan tidak memengaruhi VPS.
 
 Agent memverifikasi:
 
@@ -240,7 +240,17 @@ mkdir -p ~/cashflow-kunci && chmod 700 ~/cashflow-kunci && install -m 600 data/s
 
 Tanpa file kunci itu, token bot dan API key AI harus diisi ulang di Setting; transaksi tetap utuh.
 
-Restore: `gunzip -c file_full.sql.gz | mysql -u root -p cashflow` (menimpa tabel yang ada).
+Restore **menimpa tabel yang ada**, jadi pastikan dulu nama database app ini (bisa berbeda dari `cashflow` bila nama itu sudah dipakai app lain di Mac):
+
+```bash
+grep '^DATABASE_URL=' .env | sed -E 's#.*/([^/?]+).*#\1#'
+```
+
+Lalu ganti `<nama_database>` dengan hasilnya:
+
+```
+gunzip -c file_full.sql.gz | mysql -u root -p <nama_database>
+```
 
 ---
 

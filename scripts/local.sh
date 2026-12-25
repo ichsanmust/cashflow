@@ -62,7 +62,7 @@ SQL
 )" || { echo "STOP: tidak bisa memeriksa MySQL. Tidak ada yang diubah."; exit 1; }
   if [ -n "$foreign" ]; then
     echo "STOP: nama ini sudah dipakai app lain ($(echo $foreign)). Tidak ada yang diubah."
-    echo "Ganti nama user dan database di DATABASE_URL (file .env), misalnya menjadi cashflow_app, lalu ulangi."
+    echo "Ganti nama user dan database di DATABASE_URL (file .env), dengan nama lain yang belum dipakai, lalu ulangi."
     exit 1
   fi
   MYSQL_PWD="$rootpw" "$MYSQL" -u root -h 127.0.0.1 <<SQL
