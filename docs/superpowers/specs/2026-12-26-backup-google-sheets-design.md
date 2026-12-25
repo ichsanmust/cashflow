@@ -16,7 +16,7 @@ Google Sheets menjadi salinan cadangan transaksi **[P]**. Hanya data transaksi y
 ### Bukan tujuan
 - Mengubah data app dari Sheets. Arahnya hanya app → Sheets.
 - Backup setting, koneksi AI, pemakaian AI, draf, dan login. Itu tetap tugas `scripts/db.py backup`.
-- Riwayat setiap perubahan. Transaksi yang diubah tampil dengan isi terakhir; versi lamanya hanya ada di riwayat versi Google Sheets.
+- Mencatat setiap langkah edit. Yang masuk ke tab `Diedit` adalah isi yang terakhir ada di Sheets. Bila satu transaksi diedit beberapa kali di antara dua sinkron, versi di tengahnya tidak tercatat.
 
 Ini mengganti butir "Sinkron ke Google Spreadsheet setelah impor awal" di bagian Bukan tujuan pada [desain awal](2026-12-25-cashflow-design.md).
 
@@ -38,6 +38,7 @@ Pemilik membuat spreadsheet baru yang kosong, khusus untuk ini. App membuat tab 
 |---|---|
 | `Semua transaksi` (selalu paling kiri) | Semua transaksi, terlama dulu. Kolom: Waktu, Tipe, Keterangan, Nilai, Potongan, Keterangan potongan, ID, Dicatat |
 | `2026-12`, `2026-11`, ... | Satu tab per bulan (WIB) yang punya transaksi. Masuk, Keluar, dan Sisa di atas, lalu tabelnya dengan kolom Total |
+| `Diedit` **[P]** | Isi lama transaksi yang diedit di app: kolom yang sama dengan `Semua transaksi`, ditambah Diedit pada. Hanya bertambah |
 | `Dihapus` (paling kanan) | Transaksi yang sudah dihapus di app: kolom yang sama dengan `Semua transaksi`, ditambah Dihapus pada. Hanya bertambah |
 
 Contoh tab bulanan:
@@ -53,30 +54,40 @@ Waktu                Tipe         Keterangan  Nilai      Potongan  Keterangan po
 ```
 
 - `Semua transaksi` paling kiri karena impor otomatis memilih tab pertama yang judul kolomnya dikenali.
+- `Semua transaksi` dan tab bulanan selalu sama dengan isi app saat sinkron terakhir **[P]**.
 - Total dihitung dengan `cashflow.money.total`, bukan rumus di Sheets.
 - Waktu ditulis sebagai teks `YYYY-MM-DD HH:MM:SS`, supaya tidak bergantung pada bahasa spreadsheet. Nilai ditulis sebagai angka.
 - Keterangan selalu ditulis sebagai teks, sehingga isi struk yang diawali `=` tidak menjadi rumus.
 - Tab buatan app diberi peringatan saat diedit. Editan di `Semua transaksi` dan tab bulanan bisa tertimpa. Tab lain milik pemilik tidak disentuh.
 - Bulan yang semua transaksinya dihapus: tabnya tetap ada, tabelnya kosong.
 
-## 4. Kapan sinkron berjalan [U]
+## 4. Kapan sinkron berjalan
 
+Ada pilihan **Sinkron otomatis** di Setting **[P]**. Tombol **Sinkronkan sekarang** selalu ada, baik otomatis menyala maupun mati **[P]**. Awalnya pilihan ini menyala, dan mulai bekerja setelah link dan file kunci diisi. Rincian di bawah ini **[U]**.
+
+**Otomatis menyala:**
 - Setelah transaksi ditambah, diubah, dihapus, atau diimpor, dari web maupun bot. Perubahan beruntun digabung: app menunggu sekitar 10 detik sejak perubahan terakhir, paling lama 1 menit.
-- Setiap kali app dinyalakan, supaya perubahan yang belum terkirim saat app mati tidak terlewat.
-- Saat tombol **Sinkronkan sekarang** ditekan. Tombol ini menulis ulang semua tab bulanan.
-- Hanya satu sinkron berjalan pada satu waktu. Perubahan yang masuk di tengah jalan memicu satu sinkron lagi.
+- Setiap kali app dinyalakan, supaya perubahan yang belum terkirim saat app mati tidak terlewat. Begitu juga saat pilihan ini baru dinyalakan.
 - Bila gagal karena jaringan, batas pemakaian, atau gangguan Google: dicoba lagi setelah 1 menit, lalu jedanya digandakan sampai paling lama 1 jam.
 - Bila gagal karena kunci ditolak, spreadsheet belum dibagikan, atau tidak ditemukan: berhenti dan menunggu perbaikan pemilik, perubahan baru, atau tombol.
 
-Menyimpan transaksi tidak pernah menunggu atau gagal karena Google.
+**Otomatis mati:**
+- App hanya menghubungi Google saat tombol ditekan. Bila gagal, alasannya ditampilkan dan tidak dicoba lagi sendiri.
+- Setting menampilkan "Ada perubahan yang belum disinkronkan" bila ada transaksi yang berubah sejak sinkron terakhir.
+
+**Keduanya:**
+- Tombol menulis ulang semua tab bulanan; sinkron otomatis hanya yang isinya berubah.
+- Hanya satu sinkron berjalan pada satu waktu. Dalam mode otomatis, perubahan yang masuk di tengah jalan memicu satu sinkron lagi.
+- Menyimpan transaksi tidak pernah menunggu atau gagal karena Google.
 
 ## 5. Menjaga isi backup [U]
 
 1. Sebelum menulis, app membaca `Semua transaksi` di Sheets dan membandingkannya dengan database.
 2. Baris yang ada di Sheets tetapi tidak ada lagi di database ditambahkan ke `Dihapus`. Transaksi dianggap sama bila ID dan Dicatat-nya sama. Bila tidak ada yang cocok, dibandingkan tipe, waktu, keterangan, dan nilainya, seperti pada impor. Dengan begitu, memulihkan data lewat impor (yang memberi ID baru) tidak memenuhi tab `Dihapus`.
-3. Penambahan ke `Dihapus` dan penulisan ulang tab lain dikirim dalam satu permintaan yang berhasil semua atau gagal semua. Percobaan ulang tidak menggandakan baris, karena perbandingannya dimulai lagi dari isi Sheets.
-4. **Rem pengaman:** bila lebih dari 10 transaksi akan hilang dalam satu sinkron, atau database kosong padahal Sheets berisi, app tidak menulis apa pun. Setting menampilkan jumlahnya, dengan tombol **Tetap sinkronkan**. Persetujuan itu hanya berlaku untuk jumlah yang ditampilkan; bila jumlahnya bertambah, app bertanya lagi.
-5. Bila tab dengan nama yang sama sudah ada tetapi judul kolomnya bukan buatan app, sinkron berhenti dengan pesan, bukan menimpanya.
+3. Baris yang ID dan Dicatat-nya sama tetapi isinya berbeda berarti sudah diedit. Isi lamanya ditambahkan ke `Diedit`, lalu isi barunya ditulis di `Semua transaksi` dan tab bulanannya **[P]**. Menyimpan tanpa mengubah isi tidak dihitung sebagai edit. Bila pemilik mengedit `Semua transaksi` langsung di Sheets, isi editannya juga masuk ke `Diedit` sebelum tertimpa.
+4. Penambahan ke `Diedit` dan `Dihapus` serta penulisan ulang tab lain dikirim dalam satu permintaan yang berhasil semua atau gagal semua. Percobaan ulang tidak menggandakan baris, karena perbandingannya dimulai lagi dari isi Sheets.
+5. **Rem pengaman:** bila lebih dari 10 transaksi akan hilang dalam satu sinkron, atau database kosong padahal Sheets berisi, app tidak menulis apa pun. Setting menampilkan jumlahnya, dengan tombol **Tetap sinkronkan**. Persetujuan itu hanya berlaku untuk jumlah yang ditampilkan; bila jumlahnya bertambah, app bertanya lagi.
+6. Bila tab dengan nama yang sama sudah ada tetapi judul kolomnya bukan buatan app, sinkron berhenti dengan pesan, bukan menimpanya.
 
 Hanya satu aplikasi yang boleh mengisi satu spreadsheet. Saat pindah ke VPS, backup di aplikasi lokal dimatikan dulu; ini ditulis di panduan.
 
@@ -85,19 +96,20 @@ Hanya satu aplikasi yang boleh mengisi satu spreadsheet. Saat pindah ke VPS, bac
 Bagian baru **Backup ke Google Sheets**, tertutup seperti bagian Impor data lama:
 
 ```
-Backup ke Google Sheets                     Aktif · 2 menit lalu
+Backup ke Google Sheets     Otomatis · Sinkron terakhir 26 Des 2026, 10:15
   Link spreadsheet   [ https://docs.google.com/spreadsheets/d/... ]
   File kunci (.json) [ Pilih file ]   terisi
   Bagikan spreadsheet sebagai Editor ke:
     cashflow@nama-proyek.iam.gserviceaccount.com       [Salin]
-  [x] Backup otomatis
-  Terakhir berhasil: 26 Des 2026, 10:15 · 412 transaksi
+  [x] Sinkron otomatis
+  Sinkron terakhir: 26 Des 2026, 10:15 (manual) · 412 transaksi
   [Simpan]  [Sinkronkan sekarang]  [Buka spreadsheet]
 ```
 
 - Email akun layanan diambil dari file kunci setelah diunggah.
+- Info sinkron terakhir **[P]** berisi waktu berhasil terakhir, caranya (otomatis atau manual), dan jumlah transaksinya. Sebelum pernah berhasil: "Belum pernah". Judul bagian memuat mode (**Otomatis** atau **Manual**) dan waktunya, jadi terlihat tanpa membuka bagian ini.
 - Bila gagal, status di judul menjadi **Bermasalah**, dengan alasan dan langkah perbaikannya dalam Bahasa Indonesia. Waktu berhasil terakhir tetap ditampilkan.
-- Bila backup sudah gagal lebih dari 24 jam, atau rem pengaman aktif, bot mengirim satu pesan ke pemilik. Pesan berikutnya baru dikirim setelah backup sempat pulih lalu bermasalah lagi.
+- Hanya dalam mode otomatis: bila backup sudah gagal lebih dari 24 jam, atau rem pengaman aktif, bot mengirim satu pesan ke pemilik. Pesan berikutnya baru dikirim setelah backup sempat pulih lalu bermasalah lagi.
 
 ## 7. Keamanan
 
@@ -110,7 +122,7 @@ Backup ke Google Sheets                     Aktif · 2 menit lalu
 
 1. Di Google Sheets: File → Download → Microsoft Excel (.xlsx).
 2. Di Setting → Impor data lama: unggah file itu, periksa pratinjau, lalu impor. Tab `Semua transaksi` terpilih otomatis.
-3. Bila yang dicari transaksi terhapus, pilih tab `Dihapus`. Impor memasukkan semua isi tab, jadi hapus dulu baris yang tidak diperlukan dari file unduhan.
+3. Bila yang dicari transaksi terhapus atau isi lama sebelum diedit, pilih tab `Dihapus` atau `Diedit`. Isi lama masuk sebagai transaksi baru, jadi versi yang sekarang perlu dihapus sendiri bila tidak dipakai. Impor memasukkan semua isi tab, jadi hapus dulu baris yang tidak diperlukan dari file unduhan.
 
 Impor yang sudah ada dipakai apa adanya. Transaksi yang sudah tercatat tidak digandakan.
 
@@ -118,12 +130,11 @@ Impor yang sudah ada dipakai apa adanya. Transaksi yang sudah tercatat tidak dig
 
 - Tidak ada tabel atau kolom baru. Link, kunci, dan status aktif disimpan di `settings`; status sinkron dan sidik isi tiap bulan di `bot_state`. Jadi tidak ada migrasi dan tidak perlu file `database/update/`.
 - Pemicu memakai kejadian setelah commit seperti di `cashflow/events.py`. Proses latar dinyalakan dan dihentikan di lifespan `create_app`, seperti `Poller`.
-- Sinkron otomatis hanya menulis tab bulan yang isinya berubah sejak sinkron terakhir.
 - Tidak perlu pustaka baru: token Google dibuat dengan `cryptography` dan dikirim dengan `httpx`, keduanya sudah dipakai.
 - Panduan penyiapan ditulis di `docs/backup-google-sheets.md`: buat proyek, aktifkan Google Sheets API, buat akun layanan, unduh kunci, bagikan spreadsheet. Langkahnya dicek ke dokumentasi Google saat ditulis.
 - Risiko: akun Google milik kantor atau organisasi bisa melarang pembuatan file kunci. Panduan menyarankan akun Google pribadi.
 
 ### Pengujian
-- Test otomatis memakai Google tiruan, tanpa jaringan: tambah, ubah, hapus, pindah bulan, impor banyak, gagal lalu dicoba lagi, balasan hilang setelah data tertulis, rem pengaman, tab milik orang lain, dan app mati sebelum sinkron.
+- Test otomatis memakai Google tiruan, tanpa jaringan: tambah, ubah (isi lama masuk `Diedit` sekali saja), hapus, pindah bulan, mode manual tidak menghubungi Google tanpa tombol, impor banyak, gagal lalu dicoba lagi, balasan hilang setelah data tertulis, rem pengaman, tab milik orang lain, dan app mati sebelum sinkron.
 - Test bolak-balik: isi `Semua transaksi` dijadikan .xlsx, diimpor ke database kosong, dan hasilnya sama dengan data asal, termasuk keterangan yang diawali `=` dan transaksi kembar.
 - Sebelum merge: satu percobaan nyata dengan spreadsheet pemilik, termasuk mengunduh .xlsx dari Google dan melihat pratinjau impornya.
