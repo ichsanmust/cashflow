@@ -70,8 +70,8 @@ def _open_image(data: bytes) -> Image.Image:
         raise Unsupported(TOO_BIG)
     if im.format in ("JPEG", "MPO"):
         im.draft(None, (WIDTH * 3 // 2, WIDTH * 3 // 2))   # foto besar langsung dibuka dalam ukuran 1/2, 1/4, atau 1/8
-    if im.width * im.height > MAX_DECODED:
-        raise Unsupported(TOO_BIG)
+    if im.width * im.height > MAX_DECODED:   # sebagai foto, gambar yang tinggi malah dikecilkan Telegram
+        raise Unsupported(TOO_LONG if im.height > 3 * im.width else TOO_BIG)
     try:
         ImageOps.exif_transpose(im, in_place=True)
         if im.mode.startswith("I"):   # hasil scan 16-bit: convert() biasa memotong abu-abu menjadi putih

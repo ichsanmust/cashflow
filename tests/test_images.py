@@ -164,8 +164,9 @@ def test_total_size_is_capped():
     (pdf(4), "3 halaman"), (b"%PDF-1.4 rusak", "rusak"), (jpeg(200, 200)[:-300], "rusak"),
     (jpeg(500, 20000), "panjang"), (b"\xff\xd8\xff" + b"x" * (10 * 1024 * 1024), "10 MB"),
     (encode(Image.new("1", (10_000, 6_000)), "PNG"), "besar"),
-    (encode(Image.new("1", (6_000, 4_000)), "PNG"), "sebagai foto")],
-    ids=["teks", "kosong", "heic", "pdf-password", "pdf-4", "pdf-rusak", "jpg-rusak", "panjang", "10mb", "piksel", "png-besar"])
+    (encode(Image.new("1", (6_000, 4_000)), "PNG"), "sebagai foto"),
+    (encode(Image.new("1", (1_440, 15_900)), "PNG"), "Potong")],
+    ids=["teks", "kosong", "heic", "pdf-password", "pdf-4", "pdf-rusak", "jpg-rusak", "panjang", "10mb", "piksel", "png-besar", "png-tinggi"])
 def test_unsupported(data, word):
     with pytest.raises(Unsupported, match=word):
         prepare(data)

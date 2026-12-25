@@ -1,3 +1,4 @@
+import asyncio
 import os
 from datetime import datetime
 from io import BytesIO
@@ -467,3 +468,15 @@ async def test_owner_is_told_when_an_update_is_skipped(bot):
     n = len(bot.tg.calls)
     await bot.h.sorry(bot.msg(sender=5, text="x"))
     assert len(bot.tg.calls) == n
+
+
+async def test_cancel_is_not_hidden_by_a_database_error(bot, monkeypatch):
+    def broken(*a):
+        raise OperationalError("x", {}, Exception())
+
+    async def cancelled(*a):
+        raise asyncio.CancelledError
+    monkeypatch.setattr(handler_module.drafts, "opened", broken)
+    monkeypatch.setattr(handler_module.asyncio, "to_thread", cancelled)
+    with pytest.raises(asyncio.CancelledError):
+        await bot.photo()

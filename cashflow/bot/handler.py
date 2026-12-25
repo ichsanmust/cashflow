@@ -31,7 +31,7 @@ BAD_TOKEN = (401, 404)   # 404: bentuk tokennya salah; gambarnya dibaca setelah 
 MAX_TRIES = 5   # percobaan mengambil satu gambar
 MAX_CRASHES = 2   # app mati saat membuka gambar yang sama, misalnya kehabisan memori
 CRASHED = "Gambar ini tidak bisa dibuka. Potong bagian struknya saja, lalu kirim sebagai foto."
-SKIPPED = "Gagal diproses. Coba lagi."
+SKIPPED = "Gagal diproses. Cek dulu kartunya atau menu Transaksi di web, lalu coba lagi."
 
 
 class Handler:
@@ -241,8 +241,11 @@ class Handler:
             try:
                 parts = await asyncio.to_thread(images.prepare, data)
             finally:
-                with self._sf() as s:
-                    drafts.opened(s, d.id)
+                try:
+                    with self._sf() as s:
+                        drafts.opened(s, d.id)
+                except Exception:   # jangan menutupi pembatalan saat app berhenti; sisa hitungan 1 tidak berbahaya
+                    log.exception("hitungan percobaan gambar tidak tersimpan")
             r = await self._read(self._settings(), parts, d.created_ts)
             with self._sf() as s:
                 drafts.fill(s, s.get(Draft, d.id), r, hashlib.sha256(data).hexdigest())
