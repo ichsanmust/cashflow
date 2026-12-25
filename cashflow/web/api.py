@@ -112,7 +112,7 @@ def post_password(body: PasswordBody, request: Request, user=Depends(require_use
 
 # ---- health -----------------------------------------------------------------
 @router.get("/health")
-async def get_health(request: Request):
+def get_health(request: Request):
     """Public. Never raises: 503 when the database check fails."""
     try:
         with request.app.state.session_factory() as s:

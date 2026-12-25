@@ -5,6 +5,7 @@ import uvicorn
 from fastapi import FastAPI
 from sqlalchemy.orm import Session
 
+from cashflow.bot.poller import Poller
 from cashflow.config import Env, get_env
 from cashflow.db import make_engine, make_session_factory, run_migrations
 from cashflow.models import User
@@ -27,7 +28,7 @@ def build_app(env: Env) -> FastAPI:
     with sf() as s:
         for msg in startup_warnings(s):
             log.warning(msg)
-    return create_app(sf, env)
+    return create_app(sf, env, Poller(sf))
 
 
 def main() -> None:

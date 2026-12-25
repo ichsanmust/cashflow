@@ -23,6 +23,7 @@ _QUALITIES = (85, 70, 50)
 _HEIC = {b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1", b"avif"}
 _PDF_LOCK = threading.Lock()  # pdfium tidak aman dipakai dari beberapa thread sekaligus
 
+TOO_BIG_FILE = "File ini lebih dari 10 MB."
 NOT_AN_IMAGE = "File ini tidak didukung. Kirim gambar JPG, PNG, WebP, atau PDF."
 TOO_LONG = "Gambar ini terlalu panjang. Potong dulu menjadi beberapa gambar, lalu kirim satu per satu."
 
@@ -98,7 +99,7 @@ def _jpeg(im: Image.Image, quality: int) -> bytes:
 def prepare(data: bytes) -> list[bytes]:
     """Isi file dari pemilik menjadi JPEG siap kirim, berurutan dari atas ke bawah."""
     if len(data) > MAX_BYTES:
-        raise Unsupported("File ini lebih dari 10 MB.")
+        raise Unsupported(TOO_BIG_FILE)
     if data[4:8] == b"ftyp" and data[8:12] in _HEIC:
         raise Unsupported("Format HEIC belum didukung. Di Telegram, kirim sebagai foto, bukan sebagai file.")
     pages = _pdf_pages(data) if b"%PDF-" in data[:1024] else [_open_image(data)]

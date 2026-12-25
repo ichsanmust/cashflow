@@ -27,3 +27,12 @@ def year_range(year: int) -> tuple[int, int]:
 
 def fmt_wib(ts: int) -> str:
     return wib_datetime(ts).strftime("%Y-%m-%d %H:%M:%S")
+
+
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
+
+
+def fmt_card(ts: int) -> str:
+    """'25 Des 2026, 09:00'"""
+    dt = wib_datetime(ts)
+    return f"{dt.day} {_MONTHS[dt.month - 1]} {dt.year}, {dt:%H:%M}"
