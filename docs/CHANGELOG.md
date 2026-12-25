@@ -41,6 +41,8 @@ git log --oneline -- cashflow/auth.py
 
 ### Fitur
 
+- `7e0300e` Form Tambah di web memberi tahu bila transaksi mungkin sudah tercatat (tipe, nilai, dan hari sama), tanpa menghalangi simpan. Perlu restart aplikasi. Deploy: belum
+- `7e0300e` Ikon Dompet untuk layar utama iPhone. Deploy: belum
 - `927a5ab` Chart Performa per tahun punya ruang 30% di atas garis tertinggi (dan di bawah yang minus), jadi tidak mentok. Deploy: lokal sejak 2026-12-25; VPS belum
 - `a6373bc` Kotak cari di Transaksi: kata di keterangan atau nominal, di semua bulan. Perlu restart aplikasi. Deploy: lokal sejak 2026-12-25; VPS belum
 - `a6373bc` Daftar Transaksi dibagi 25 per halaman. Deploy: lokal sejak 2026-12-25; VPS belum
