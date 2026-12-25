@@ -91,7 +91,7 @@ def test_missing_time_uses_message_time(session):
     assert d.occurred_ts == NOW - 50 and d.time_guessed is True
     assert any("Waktu" in w for w in drafts.warnings(session, d))
     drafts.start_edit(session, d.id, "time")
-    drafts.apply_edit(session, d, "24/12 08:00")
+    drafts.apply_edit(session, d, "24/12 08:00", NOW)
     assert d.time_guessed is False and d.occurred_ts == wib_ts(datetime(2026, 12, 24, 8, 0))
 
 
@@ -119,7 +119,7 @@ def test_saved_or_cancelled_draft_is_not_edited(session):
     assert drafts.editing(session, CHAT) is None
     assert drafts.start_edit(session, a.id, "amount") is None
     drafts.cancel(session, b.id)
-    assert drafts.start_edit(session, b.id, "amount") is None and drafts.toggle_type(session, b.id) is None
+    assert drafts.start_edit(session, b.id, "amount") is None and drafts.set_type(session, b.id, "in") is None
 
 
 @pytest.mark.parametrize("field,text,attr,want", [
@@ -129,7 +129,7 @@ def test_saved_or_cancelled_draft_is_not_edited(session):
 def test_apply_edit(session, field, text, attr, want):
     d = opened(session)
     drafts.start_edit(session, d.id, field)
-    drafts.apply_edit(session, d, text)
+    drafts.apply_edit(session, d, text, NOW)
     session.expire_all()
     assert getattr(d, attr) == want and d.editing is None
 
@@ -141,15 +141,34 @@ def test_bad_edit_keeps_draft_and_editing(session, field, text):
     d = opened(session)
     drafts.start_edit(session, d.id, field)
     with pytest.raises(ValueError):
-        drafts.apply_edit(session, d, text)
+        drafts.apply_edit(session, d, text, NOW)
     session.expire_all()
     assert d.editing == field and (d.amount, d.description, d.deduction, d.occurred_ts) == (10_000, "transfer", 1_000, NOW)
 
 
-def test_toggle_type(session):
+def test_date_typed_after_new_year_is_this_year(session):
+    d = opened(session, tx=replace(TX, occurred_ts=wib_ts(datetime(2026, 12, 31, 23, 50))))
+    drafts.start_edit(session, d.id, "time")
+    drafts.apply_edit(session, d, "1/1 00:05", wib_ts(datetime(2027, 1, 1, 0, 10)))
+    assert d.occurred_ts == wib_ts(datetime(2027, 1, 1, 0, 5))
+
+
+def test_edit_needs_an_open_waiting_draft(session):
     d = opened(session)
-    assert drafts.toggle_type(session, d.id).tx_type == "in"
-    assert drafts.toggle_type(session, d.id).tx_type == "out"
+    with pytest.raises(ValueError):
+        drafts.apply_edit(session, d, "5rb", NOW)
+    drafts.start_edit(session, d.id, "amount")
+    drafts.cancel(session, d.id)
+    assert d.status == "cancelled" and d.editing is None   # objek yang sudah dimuat ikut berubah
+    with pytest.raises(ValueError):
+        drafts.apply_edit(session, d, "5rb", NOW)
+    assert d.amount == 10_000
+
+
+def test_set_type(session):
+    d = opened(session)
+    for want in ("in", "in", "out"):
+        assert drafts.set_type(session, d.id, want).tx_type == want
 
 
 def test_warnings(session):
@@ -170,6 +189,8 @@ def test_warnings(session):
 
 def test_same_image_warns_even_after_edit(session):
     drafts.save(session, filled(session).id, NOW)
+    unread = filled(session, replace(RECEIPT, amount=None), message_id=12)
+    assert drafts.warnings(session, unread) == ["Mungkin sudah tercatat: Gaji Desember, Rp 1.000.000"]
     d = filled(session, replace(RECEIPT, amount=5, deduction=0, printed_total=None), message_id=11)
     assert drafts.warnings(session, d) == ["Mungkin sudah tercatat: Gaji Desember, Rp 1.000.000"]
 

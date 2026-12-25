@@ -88,6 +88,11 @@ def test_json_found_among_other_text():
     assert parse('<think>{"nilai": 1}</think>Ini hasilnya {contoh}: ' + GOOD + " semoga membantu", NOW).amount == 25_000
 
 
+def test_stray_quote_before_the_json():
+    assert parse('Pipa 5" : {"nilai":25000,"keterangan":"Total: 1.000, lunas"}', NOW).description == "Total: 1.000, lunas"
+    assert parse('Pipa 5" : {"nilai":1.250.000,"keterangan":"Total: 1.000, lunas"}', NOW).amount == 1_250_000
+
+
 @pytest.mark.parametrize("text", ["", "bukan json", "[]", "{}", '{"lain": 1}', '{"nilai": 1', '{"a":' * 20_000])
 def test_parse_rejects(text):
     with pytest.raises(ValueError):

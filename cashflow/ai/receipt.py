@@ -70,11 +70,10 @@ class Receipt:
     printed_total: int | None
 
 
-def _json_object(text: str) -> dict:
+def _find_object(text: str) -> dict | None:
     """Objek JSON terakhir yang memuat isian struk; teks lain di sekitarnya diabaikan."""
     # parse_float=str: 10.000 di JSON adalah angka 10, padahal maksudnya sepuluh ribu
     decoder = json.JSONDecoder(parse_float=str, parse_constant=lambda _: None)
-    text = _GROUPED.sub(lambda m: f'{m[1]}"{m[2]}"' if m[2] else m[0], _THINK.sub("", text))
     found, start = None, text.find("{")
     while start != -1:
         try:
@@ -87,6 +86,13 @@ def _json_object(text: str) -> dict:
             if _KEYS & obj.keys():
                 found = obj
         start = text.find("{", end)
+    return found
+
+
+def _json_object(text: str) -> dict:
+    text = _THINK.sub("", text)
+    text = text[max(text.find("{"), 0):]   # tanda kutip di kalimat pembuka tidak ikut mengacaukan _GROUPED
+    found = _find_object(text) or _find_object(_GROUPED.sub(lambda m: f'{m[1]}"{m[2]}"' if m[2] else m[0], text))
     if found is None:
         raise ValueError("jawaban AI tidak memuat JSON yang diharapkan")
     return found

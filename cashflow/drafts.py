@@ -40,6 +40,10 @@ def new_open(s: Session, chat_id: int, message_id: int, tx: TxInput, now: int) -
                          deduction=tx.deduction, deduction_note=tx.deduction_note, created_ts=now))
 
 
+def for_message(s: Session, chat_id: int, message_id: int) -> Draft | None:
+    return s.scalar(select(Draft).where(Draft.chat_id == chat_id, Draft.source_message_id == message_id))
+
+
 def next_reading(s: Session) -> Draft | None:
     """Draf gambar tertua yang belum dibaca."""
     return s.scalar(select(Draft).where(Draft.status == "reading").order_by(Draft.id).limit(1))
@@ -89,11 +93,10 @@ def warnings(s: Session, d: Draft) -> list[str]:
     out = []
     if d.time_guessed:
         out.append("Waktu tidak terbaca, dipakai waktu pesan")
-    if d.amount is None:
-        return out
-    counted = total(d.tx_type, d.amount, d.deduction)
-    if d.printed_total is not None and d.printed_total != counted:
-        out.append(f"Total di struk {format_rp(d.printed_total)}, hitungan {format_rp(counted)}")
+    if d.amount is not None and d.printed_total is not None:
+        counted = total(d.tx_type, d.amount, d.deduction)
+        if d.printed_total != counted:
+            out.append(f"Total di struk {format_rp(d.printed_total)}, hitungan {format_rp(counted)}")
     day = wib_ts(wib_datetime(d.occurred_ts).replace(hour=0, minute=0, second=0))
     same = ((Transaction.tx_type == d.tx_type) & (Transaction.amount == d.amount)
             & (Transaction.occurred_ts >= day) & (Transaction.occurred_ts < day + 86400))
@@ -122,6 +125,7 @@ def save(s: Session, draft_id: int, now: int) -> Transaction | None:
 def cancel(s: Session, draft_id: int) -> bool:
     moved = _move(s, draft_id, ("open", "reading"), "cancelled")
     s.commit()
+    s.expire_all()
     return moved
 
 
@@ -153,10 +157,13 @@ def editing(s: Session, chat_id: int) -> Draft | None:
                                         Draft.editing.is_not(None)).limit(1))
 
 
-def apply_edit(s: Session, d: Draft, text: str) -> None:
-    """Isi yang sedang ditunggu (`d.editing`). ValueError dengan pesan untuk pemilik bila tidak dikenali."""
+def apply_edit(s: Session, d: Draft, text: str, now: int) -> None:
+    """Isi yang sedang ditunggu (`d.editing`). ValueError dengan pesan untuk pemilik bila tidak dikenali.
+    `now`: waktu ketikannya, untuk menebak tahun."""
+    if d.status != "open" or d.editing is None:
+        raise ValueError("Kartu ini tidak sedang diubah")
     if d.editing == "time":
-        d.occurred_ts = parse_when(text, d.occurred_ts, d.created_ts)
+        d.occurred_ts = parse_when(text, d.occurred_ts, now)
         d.time_guessed = False
     elif d.editing == "description":
         value = clean(text)
@@ -175,11 +182,12 @@ def apply_edit(s: Session, d: Draft, text: str) -> None:
     s.commit()
 
 
-def toggle_type(s: Session, draft_id: int) -> Draft | None:
+def set_type(s: Session, draft_id: int, tx_type: str) -> Draft | None:
+    """Tipe tujuan disebut, bukan dibalik: tap dua kali tetap memberi hasil yang sama."""
     d = _open(s, draft_id)
     if d is None:
         return None
-    d.tx_type = "out" if d.tx_type == "in" else "in"
+    d.tx_type = tx_type
     s.commit()
     return d
 
