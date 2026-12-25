@@ -1,0 +1,161 @@
+// Resume: total setahun, chart batang Masuk vs Keluar per bulan, dan tabel bulan yang punya data.
+import { formatRp, shortRp } from "/static/money.js";
+import { api, el, initShell, loadError, MONTHS, wibNow } from "/static/shell.js";
+
+const $ = (id) => document.getElementById(id);
+const thisYear = Number(wibNow().slice(0, 4));
+const asked = new URLSearchParams(location.search).get("year");
+const view = { year: /^20\d\d$/.test(asked || "") ? Number(asked) : thisYear, data: null, token: 0 };
+
+function svg(tag, attrs = {}, ...children) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  node.append(...children);
+  return node;
+}
+
+// ---- chart --------------------------------------------------------------------------------
+/** Batang dengan ujung atas membulat dan dasar rata. */
+function barPath(x, base, w, h) {
+  const r = Math.min(4, w / 2, h);
+  return `M${x},${base}v${r - h}q0,${-r} ${r},${-r}h${w - 2 * r}q${r},0 ${r},${r}v${h - r}z`;
+}
+
+/** Batas atas sumbu: kelipatan bulat (1, 2, 2.5, 5) dibagi empat garis. */
+function niceMax(max) {
+  const raw = max / 4;
+  const pow = 10 ** Math.floor(Math.log10(raw));
+  return 4 * pow * [1, 2, 2.5, 5, 10].find((m) => m * pow >= raw);
+}
+
+function hideTip() {
+  $("tip").hidden = true;
+  document.querySelectorAll(".bar-hit.on").forEach((n) => n.classList.remove("on"));
+}
+
+function showTip(m, hit, center) {
+  hideTip();
+  hit.classList.add("on");
+  const tip = $("tip");
+  const row = (cls, label, value) => el("div", { class: "tip-row" },
+    el("span", { class: `tip-key ${cls}` }), el("span", { class: "tip-main num", text: formatRp(value) }),
+    el("span", { class: "tip-time", text: label }));
+  tip.replaceChildren(
+    el("div", { class: "tip-head" }, el("span", { class: "tip-who", text: `${MONTHS[m.month - 1]} ${view.data.year}` })),
+    row("in", "Masuk", m.in), row("out", "Keluar", m.out), row("", "Sisa", m.net));
+  tip.hidden = false;
+  const width = $("chart").clientWidth;
+  // di samping bulan yang dipilih supaya batangnya tidak tertutup
+  const left = center < width / 2 ? center + 20 : center - 20 - tip.offsetWidth;
+  tip.style.left = `${Math.max(4, Math.min(width - tip.offsetWidth - 4, left))}px`;
+  tip.style.top = "8px";
+}
+
+function renderChart() {
+  const host = $("chart");
+  hideTip();
+  if (!view.data || $("chart-sec").hidden) return;
+  const months = view.data.months;
+  const width = host.clientWidth;
+  const height = width < 500 ? 220 : 260;
+  const left = 52, right = 8, top = 12, bottom = 24;
+  const base = height - bottom;
+  const max = niceMax(Math.max(4, ...months.flatMap((m) => [m.in, m.out])));
+  const band = (width - left - right) / 12;
+  const bar = Math.max(3, Math.min(24, (band - 8) / 2));
+  const y = (v) => base - (v / max) * (base - top);
+  const root = svg("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "group",
+                            "aria-label": `Masuk dan keluar per bulan, ${view.data.year}` });
+  for (let i = 0; i <= 4; i++) {
+    const v = (max / 4) * i;
+    const label = svg("text", { x: left - 6, y: y(v) + 4, class: "axis", "text-anchor": "end" });
+    label.textContent = shortRp(v).replace(",0 ", " ");
+    root.append(svg("line", { x1: left, x2: width - right, y1: y(v), y2: y(v), class: "grid" }), label);
+  }
+  months.forEach((m, i) => {
+    const center = left + band * (i + 0.5);
+    const hit = svg("rect", { x: left + band * i, y: top, width: band, height: base - top, class: "bar-hit",
+      tabindex: "0", role: "img",
+      "aria-label": `${MONTHS[i]}: masuk ${formatRp(m.in)}, keluar ${formatRp(m.out)}, sisa ${formatRp(m.net)}` });
+    for (const ev of ["pointerenter", "pointerdown", "focus"]) hit.addEventListener(ev, () => showTip(m, hit, center));
+    // di layar sentuh "leave" menyusul begitu jari diangkat, jadi nilainya dibiarkan tampil
+    hit.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse") hideTip(); });
+    hit.addEventListener("blur", hideTip);
+    root.append(hit);
+    [["in", m.in, center - bar - 1], ["out", m.out, center + 1]].forEach(([cls, v, x]) => {
+      if (v > 0) root.append(svg("path", { d: barPath(x, base, bar, Math.max(2, base - y(v))), class: `col ${cls}` }));
+    });
+    const name = svg("text", { x: center, y: height - 7, class: "axis", "text-anchor": "middle" });
+    name.textContent = MONTHS[i].slice(0, 3);
+    root.append(name);
+  });
+  host.replaceChildren(root);
+}
+
+// ---- angka --------------------------------------------------------------------------------
+function tile(label, value, cls) {
+  return el("div", { class: "cyc-tile" }, el("span", { class: "cyc-tile-lbl", text: label }),
+    el("span", { class: `cyc-tile-main num ${cls}`, text: shortRp(value) }));
+}
+
+const sign = (n) => (n < 0 ? "down" : n > 0 ? "up" : "");
+
+function monthRow(year, m) {
+  const href = `/transactions?month=${year}-${String(m.month).padStart(2, "0")}`;
+  const name = MONTHS[m.month - 1];
+  return el("tr", { class: "pick", onclick: (ev) => { if (!ev.target.closest("a")) location.assign(href); } },
+    el("td", {}, el("a", { href, text: name })),
+    el("td", { class: "r num", text: shortRp(m.in) }),
+    el("td", { class: "r num", text: shortRp(m.out) }),
+    el("td", { class: `r num ${sign(m.net)}`, text: shortRp(m.net) }),
+    el("td", { class: "r muted go", text: "›", "aria-hidden": "true" }));
+}
+
+function render() {
+  const d = view.data;
+  const years = [...new Set([...d.years, d.year])].sort((a, b) => b - a);
+  $("year").replaceChildren(...years.map((v) => el("option", { value: String(v), text: String(v) })));
+  $("year").value = String(d.year);
+  const rows = d.months.filter((m) => m.count > 0).reverse();
+  const tiles = el("div", { class: "cyc-tiles sum-tiles" }, tile("Masuk", d.totals.in, ""),
+    tile("Keluar", d.totals.out, ""), tile("Sisa", d.totals.net, sign(d.totals.net)));
+  $("totals").replaceChildren(tiles, rows.length ? "" : el("div", { class: "empty" },
+    `Belum ada transaksi di ${d.year}. `, el("a", { class: "link", href: "/transactions", text: "Tambah transaksi" })));
+  $("chart-sec").hidden = $("months-sec").hidden = !rows.length;
+  $("months").replaceChildren(el("table", { class: "months" },
+    el("thead", {}, el("tr", {}, ["Bulan", "Masuk", "Keluar", "Sisa", ""].map((h, i) =>
+      el("th", { class: i ? "r" : "", text: h })))),
+    el("tbody", {}, rows.map((m) => monthRow(d.year, m)))));
+  renderChart();
+}
+
+async function load() {
+  const token = ++view.token;
+  try {
+    const data = await api(`/api/summary?year=${view.year}`);
+    if (token !== view.token) return;
+    view.data = data;
+    render();
+  } catch (e) {
+    if (token !== view.token) return;
+    view.data = null;
+    $("chart-sec").hidden = $("months-sec").hidden = true;
+    if (!$("year").options.length) $("year").append(el("option", { value: String(view.year), text: String(view.year) }));
+    loadError($("totals"), e, load);
+  }
+}
+
+$("year").addEventListener("change", () => {
+  view.year = Number($("year").value);
+  history.replaceState(null, "", `/?year=${view.year}`);
+  load();
+});
+document.addEventListener("pointerdown", (ev) => { if (!ev.target.closest(".bar-hit")) hideTip(); });
+let lastWidth = 0;
+new ResizeObserver(([entry]) => {
+  const w = Math.round(entry.contentRect.width);
+  if (w && w !== lastWidth) { lastWidth = w; renderChart(); }
+}).observe($("chart"));
+
+initShell();
+load();

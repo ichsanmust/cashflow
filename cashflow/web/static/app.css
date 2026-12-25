@@ -465,3 +465,98 @@ body.modal-open { overflow: hidden; }
   animation: spin 700ms linear infinite;
 }
 .table-loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 28px 18px; color: var(--text-soft); font-size: var(--fs-sm); }
+
+/* ---- chart, ubin angka, dan tabel blok (disalin dari BTI) ---- */
+.chart-wrap { position: relative; }
+.chart-tip {
+  position: absolute; z-index: 6; pointer-events: none;
+  width: max-content; max-width: 290px; padding: 10px 12px;
+  background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  color: var(--text); font-size: var(--fs-xs); line-height: 1.45;
+  animation: msgIn 120ms var(--ease);
+}
+.chart-tip .tip-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.chart-tip .tip-who { font-weight: 700; color: var(--text); }
+.chart-tip .tip-time { color: var(--muted); }
+.chart-tip .tip-main { font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
+.legend {
+  display: flex; flex-wrap: wrap; gap: 8px 16px;
+  padding: 10px 18px; border-top: 1px solid var(--line);
+  color: var(--muted); font-size: var(--fs-xs);
+}
+.cyc-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.cyc-tile { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); min-width: 0; }
+.cyc-tile-lbl { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.cyc-tile-main { font-size: var(--fs-title); font-weight: 700; color: var(--text); }
+.cyc-tile-main.up { color: var(--up); }
+.cyc-tile-main.down { color: var(--down-text); }
+@media (max-width: 767px) {
+  .table-blocks thead { display: none; }
+  .table-blocks, .table-blocks tbody, .table-blocks tr { display: block; width: 100%; }
+  .table-blocks tr { display: flex; flex-wrap: wrap; gap: 3px 16px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .table-blocks tr:last-child { border-bottom: 0; }
+  .table-blocks td { display: block; padding: 0 !important; border: 0; text-align: left; }
+  .table-blocks td:first-child { flex: 0 0 100%; font-weight: 700; }
+  .table-blocks td:empty { display: none; }
+}
+
+/* ---- Resume dan Transaksi ---- */
+.ledger .section-head h3 { margin: 0; font-size: var(--fs-title); font-weight: 700; letter-spacing: -0.01em; }
+.ledger .section-head .btn { margin-left: auto; }
+.ledger .sec-body { padding: 0 18px 16px; }
+.ledger .sec-body:empty { display: none; }
+.ledger .sec-body > .empty { padding: 12px 0 0; }
+.link { color: var(--accent); }
+.load-error { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 6px 18px 16px; color: var(--down-text); font-size: var(--fs-sm); }
+.ledger .sec-body > .load-error { padding: 0; }
+.load-error .btn { color: var(--text); }
+.sum-tiles, .tx-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sum-tiles .cyc-tile-main, .tx-tiles .cyc-tile-main { overflow-wrap: anywhere; white-space: normal; }
+
+.leg-sw { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 3px; }
+.leg-sw.in, .tip-key.in { background: var(--up); }
+.leg-sw.out, .tip-key.out { background: var(--down); }
+#chart { min-height: 220px; }
+#chart svg { display: block; -webkit-tap-highlight-color: transparent; }
+#chart .grid { stroke: var(--line); stroke-width: 1; }
+#chart .axis { fill: var(--muted); font-size: 11px; }
+#chart .col { pointer-events: none; }
+#chart .col.in { fill: var(--up); }
+#chart .col.out { fill: var(--down); }
+#chart .bar-hit { fill: transparent; outline: none; }
+#chart .bar-hit.on { fill: var(--surface-hover); }
+#chart .bar-hit:focus-visible { stroke: var(--accent); stroke-width: 2; }
+.tip-row { display: flex; align-items: center; gap: 8px; }
+.tip-key { width: 10px; height: 3px; flex: none; border-radius: 999px; }
+.tip-row .tip-time { margin-left: auto; padding-left: 8px; }
+.months .go { width: 1%; }
+.months a { display: block; }
+@media (max-width: 767px) { .months th, .months td { padding: 12px 8px; } .months th:first-child, .months td:first-child { padding-left: 16px; } }
+
+.month-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 18px 12px; }
+.month-nav .pill { min-width: 44px; min-height: 40px; font-size: 18px; }
+.month-nav .pill:disabled { opacity: .45; cursor: default; }
+.tx-table .desc { overflow-wrap: anywhere; min-width: 0; }
+.tx-table .sub { display: block; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
+.tx-table .amount .label { display: block; }
+.tx-table .row-actions { white-space: nowrap; }
+.tx-table .row-actions .btn { min-height: 32px; margin-left: 6px; }
+@media (max-width: 767px) {
+  .tx-tiles { grid-template-columns: minmax(0, 1fr); }
+  .tx-tiles .cyc-tile { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .tx-table td.amount { margin-left: auto; text-align: right; }
+  .tx-table .amount .label { display: none; }
+  .tx-table td.row-actions { flex: 0 0 100%; display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+  .tx-table .row-actions .btn { min-height: 44px; min-width: 76px; margin: 0; }
+  .ledger .section-head .btn { min-height: 44px; }
+  .ledger .section-head select { min-height: 44px; }
+}
+
+dialog.modal.tx-modal { overflow-y: auto; overscroll-behavior: contain; }
+.modal-title { overflow-wrap: anywhere; }
+.confirm-modal .modal-text { overflow-wrap: anywhere; }
+.tx-modal .field input { width: 100%; min-width: 0; }
+.tx-modal input[type="datetime-local"] { display: block; -webkit-appearance: none; appearance: none; color: var(--text); }
+.type-pills { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.tx-total { margin-bottom: 6px; }
+.tx-total .v { font-size: var(--fs-title); font-weight: 700; }

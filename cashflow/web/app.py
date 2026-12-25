@@ -5,30 +5,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from cashflow.auth import IpLimiter, require_user
-from cashflow.web import api
+from cashflow.web import api, import_api, ledger_api
 
 STATIC = Path(__file__).resolve().parent / "static"
 APP_NAME = "Cashflow"
-# Sementara, sampai halaman Resume dibuat.
-HOME_HTML = f"""<!DOCTYPE html>
-<html lang="id">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>{APP_NAME}</title>
-<link rel="icon" type="image/svg+xml" href="/static/icon.svg">
-<link rel="stylesheet" href="/static/app.css">
-</head>
-<body>
-<main class="page"><h1>{APP_NAME}</h1><p class="muted">Halaman Resume belum tersedia.</p></main>
-</body>
-</html>
-"""
-
 
 _BASE_HEADERS = [
     (b"x-content-type-options", b"nosniff"),
@@ -75,10 +59,6 @@ def _page_route(name: str):
     return page
 
 
-async def _home():
-    return HTMLResponse(HOME_HTML)
-
-
 def create_app(session_factory, env, poller=None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -97,9 +77,13 @@ def create_app(session_factory, env, poller=None) -> FastAPI:
     app.state.login_limiter = IpLimiter()  # failed /api/login and /api/password per client IP
     app.state.diag_last = {}  # waktu tes koneksi terakhir, untuk jeda antar tes
 
-    app.add_api_route("/", _home, methods=["GET"], include_in_schema=False, dependencies=[Depends(require_user)])
+    for path, name in (("/", "summary"), ("/transactions", "transactions")):
+        app.add_api_route(path, _page_route(name), methods=["GET"], include_in_schema=False,
+                          dependencies=[Depends(require_user)])
     app.add_api_route("/login", _page_route("login"), methods=["GET"], include_in_schema=False)
     app.mount("/static", StaticFiles(directory=STATIC, check_dir=False), name="static")
     app.include_router(api.router)
+    app.include_router(ledger_api.router)
+    app.include_router(import_api.router)
     app.add_middleware(SecurityHeaders, hsts=env.cookie_secure)
     return app

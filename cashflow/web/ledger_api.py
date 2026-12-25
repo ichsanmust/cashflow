@@ -1,0 +1,140 @@
+"""REST API transaksi dan resume. Body diperiksa sendiri (bukan lewat model di parameter) supaya
+pesan 422 berupa satu kalimat Indonesia yang bisa langsung ditampilkan di form."""
+from __future__ import annotations
+
+import re
+from datetime import datetime
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, StrictInt, StrictStr, ValidationError
+
+from cashflow import ledger
+from cashflow.money import total
+from cashflow.timeutil import wib_datetime, wib_ts
+from cashflow.web.api import _now, authed, mutating
+
+router = APIRouter(prefix="/api")
+
+_YEAR = re.compile(r"20[0-9]{2}")
+_MONTH = re.compile(r"(20[0-9]{2})-(0[1-9]|1[0-2])")
+_WHEN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}")
+_WHEN_FORMAT = "%Y-%m-%dT%H:%M"
+
+_PROBLEMS = {
+    "type": "Tipe harus pemasukan atau pengeluaran",
+    "occurred_at": "Waktu wajib diisi, contoh 2026-12-25T13:20",
+    "description": "Keterangan wajib diisi",
+    "amount": "Nilai harus bilangan bulat",
+    "deduction": "Potongan harus bilangan bulat",
+    "deduction_note": "Keterangan potongan harus berupa teks",
+}
+
+
+class TxBody(BaseModel):
+    type: StrictStr
+    occurred_at: StrictStr
+    description: StrictStr
+    amount: StrictInt
+    deduction: StrictInt = 0
+    deduction_note: StrictStr | None = None
+
+
+async def _read_tx(request: Request) -> ledger.TxInput:
+    try:
+        raw = await request.json()
+    except ValueError:
+        raw = None
+    if not isinstance(raw, dict):
+        raise HTTPException(422, "Isi permintaan harus objek JSON")
+    try:
+        body = TxBody.model_validate(raw)
+    except ValidationError as e:
+        fields = dict.fromkeys(err["loc"][0] for err in e.errors())
+        raise HTTPException(422, "; ".join(_PROBLEMS[f] for f in fields)) from None
+    try:
+        if not _WHEN.fullmatch(body.occurred_at):
+            raise ValueError
+        ts = wib_ts(datetime.strptime(body.occurred_at, _WHEN_FORMAT))
+    except ValueError:
+        raise HTTPException(422, _PROBLEMS["occurred_at"]) from None
+    return ledger.TxInput(body.type, ts, body.description, body.amount, body.deduction, body.deduction_note)
+
+
+def _item(t) -> dict:
+    return {"id": t.id, "type": t.tx_type, "occurred_at": wib_datetime(t.occurred_ts).strftime(_WHEN_FORMAT),
+            "description": t.description, "amount": t.amount, "deduction": t.deduction,
+            "deduction_note": t.deduction_note, "total": total(t.tx_type, t.amount, t.deduction)}
+
+
+def _id(tx_id: str) -> int:
+    # id yang mustahil (bukan angka, atau melebihi BIGINT) sama saja dengan tidak ada
+    if not re.fullmatch(r"[0-9]{1,18}", tx_id):
+        raise HTTPException(404, "Transaksi tidak ditemukan")
+    return int(tx_id)
+
+
+@router.get("/summary", dependencies=authed)
+async def get_summary(request: Request, year: str | None = None):
+    now = _now()
+    if year is None:
+        year = str(wib_datetime(now).year)
+    if not _YEAR.fullmatch(year):
+        raise HTTPException(422, f"Tahun harus antara {ledger.MIN_YEAR} dan {ledger.MAX_YEAR}")
+    with request.app.state.session_factory() as s:
+        return ledger.year_summary(s, int(year), now)
+
+
+@router.get("/transactions", dependencies=authed)
+async def get_transactions(request: Request, month: str | None = None):
+    if month is None:
+        month = wib_datetime(_now()).strftime("%Y-%m")
+    m = _MONTH.fullmatch(month)
+    if not m:
+        raise HTTPException(422, "Bulan harus berbentuk YYYY-MM, contoh 2026-12")
+    with request.app.state.session_factory() as s:
+        rows = ledger.list_month(s, int(m[1]), int(m[2]))
+        return {"month": month, "totals": ledger.totals(rows), "items": [_item(t) for t in rows]}
+
+
+@router.post("/transactions", status_code=201, dependencies=mutating)
+async def post_transaction(request: Request):
+    tx = await _read_tx(request)
+    with request.app.state.session_factory() as s:
+        try:
+            t = ledger.create(s, tx, _now())
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from None
+        item = _item(t)
+        s.commit()
+    return item
+
+
+@router.put("/transactions/{tx_id}", dependencies=mutating)
+async def put_transaction(tx_id: str, request: Request):
+    key = _id(tx_id)
+    tx = await _read_tx(request)
+    with request.app.state.session_factory() as s:
+        try:
+            old_ts = ledger.get(s, key).occurred_ts
+            # Form hanya punya menit: detik aslinya dipertahankan selama menitnya tidak diubah.
+            if old_ts - old_ts % 60 == tx.occurred_ts:
+                tx.occurred_ts = old_ts
+            item = _item(ledger.update(s, key, tx, _now()))
+        except ledger.NotFound as e:
+            raise HTTPException(404, str(e)) from None
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from None
+        s.commit()
+    return item
+
+
+@router.delete("/transactions/{tx_id}", dependencies=mutating)
+async def delete_transaction(tx_id: str, request: Request):
+    key = _id(tx_id)
+    with request.app.state.session_factory() as s:
+        try:
+            ledger.delete(s, key)
+        except ledger.NotFound as e:
+            raise HTTPException(404, str(e)) from None
+        s.commit()
+    return {"ok": True}

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Transaksi - Cashflow</title>
+<link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header id="nav"></header>
+<main class="page ledger stack">
+  <section class="section">
+    <div class="section-head">
+      <h3>Transaksi</h3>
+      <button type="button" class="btn primary" id="add">Tambah</button>
+    </div>
+    <div class="month-nav">
+      <button type="button" class="pill" id="prev" aria-label="Bulan sebelumnya">&lsaquo;</button>
+      <strong id="month-name" aria-live="polite"></strong>
+      <button type="button" class="pill" id="next" aria-label="Bulan berikutnya">&rsaquo;</button>
+    </div>
+    <div class="sec-body" id="totals"></div>
+    <div id="list"><div class="empty">Memuat&hellip;</div></div>
+  </section>
+</main>
+<script type="module" src="/static/transactions.js"></script>
+</body>
+</html>

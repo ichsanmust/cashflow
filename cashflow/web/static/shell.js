@@ -84,6 +84,22 @@ export async function api(path, opts = {}) {
   return data;
 }
 
+export const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni",
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+
+/** Teks galat untuk pemilik; fetch yang gagal total tidak punya pesan yang layak ditampilkan. */
+export const errorText = (e) => (e instanceof ApiError ? e.message : "Tidak bisa terhubung ke server.");
+
+/** Sekarang menurut WIB, "YYYY-MM-DDTHH:MM", apa pun zona waktu perangkatnya. */
+export const wibNow = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 16);
+
+/** Isi `box` dengan pesan gagal muat dan tombol coba lagi. */
+export function loadError(box, e, retry) {
+  box.replaceChildren(el("div", { class: "load-error", role: "alert" },
+    el("span", { text: `Gagal memuat. ${errorText(e)}` }),
+    el("button", { class: "btn", type: "button", text: "Coba lagi", onclick: retry })));
+}
+
 // ---- nav ----------------------------------------------------------------------------
 async function logout(ev) {
   if (!startBusy(ev && ev.currentTarget, "Keluar…")) return;

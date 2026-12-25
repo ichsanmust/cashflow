@@ -1,0 +1,208 @@
+// Transaksi: daftar satu bulan, form tambah/ubah, dan hapus dengan konfirmasi.
+import { amountText, formatRp, groupInput, parseAmount, total } from "/static/money.js";
+import { api, busy, el, errorText, initShell, loadError, MONTHS, wibNow } from "/static/shell.js";
+
+const $ = (id) => document.getElementById(id);
+const asked = new URLSearchParams(location.search).get("month");
+const view = { month: /^20\d\d-(0[1-9]|1[0-2])$/.test(asked || "") ? asked : wibNow().slice(0, 7), token: 0 };
+
+const monthName = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+
+function shift(ym, step) {
+  const d = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + step, 1));
+  return d.toISOString().slice(0, 7);
+}
+
+/** "2026-12-25T13:20" -> "25 Des, 13:20" (tahun sudah ada di judul bulan). */
+const when = (at) => `${Number(at.slice(8, 10))} ${MONTHS[Number(at.slice(5, 7)) - 1].slice(0, 3)}, ${at.slice(11)}`;
+
+const sign = (n) => (n < 0 ? "down" : n > 0 ? "up" : "");
+
+// ---- daftar -------------------------------------------------------------------------------
+function tile(label, value, cls) {
+  return el("div", { class: "cyc-tile" }, el("span", { class: "cyc-tile-lbl", text: label }),
+    el("span", { class: `cyc-tile-main num ${cls}`, text: formatRp(value) }));
+}
+
+function row(item) {
+  const income = item.type === "in";
+  const extra = item.deduction
+    ? `Nilai ${formatRp(item.amount)} ${income ? "− potongan" : "+ admin"} ${formatRp(item.deduction)}` +
+      (item.deduction_note ? ` (${item.deduction_note})` : "")
+    : "";
+  return el("tr", {},
+    el("td", { class: "desc" }, item.description, extra && el("span", { class: "sub", text: extra })),
+    el("td", { class: "muted num", text: when(item.occurred_at) }),
+    el("td", { class: "r amount" },
+      el("span", { class: "label", text: income ? "Pemasukan" : "Pengeluaran" }),
+      el("span", { class: `num ${income ? "up" : "down"}`, text: `${income ? "+" : "−"}${formatRp(item.total)}` })),
+    el("td", { class: "r row-actions" },
+      el("button", { class: "btn", type: "button", text: "Ubah", "aria-label": `Ubah ${item.description}`,
+                     onclick: () => openForm(item) }),
+      el("button", { class: "btn", type: "button", text: "Hapus", "aria-label": `Hapus ${item.description}`,
+                     onclick: () => confirmDelete(item) })));
+}
+
+function render(data) {
+  $("totals").replaceChildren(el("div", { class: "cyc-tiles tx-tiles" }, tile("Masuk", data.totals.in, ""),
+    tile("Keluar", data.totals.out, ""), tile("Sisa", data.totals.net, sign(data.totals.net))));
+  if (!data.items.length) {
+    $("list").replaceChildren(el("div", { class: "empty", text: `Belum ada transaksi di ${monthName(data.month)}.` }));
+    return;
+  }
+  $("list").replaceChildren(el("table", { class: "table-blocks tx-table" },
+    el("thead", {}, el("tr", {}, ["Keterangan", "Waktu", "Total", ""].map((h, i) =>
+      el("th", { class: i > 1 ? "r" : "", text: h })))),
+    el("tbody", {}, data.items.map(row))));
+}
+
+async function load() {
+  const token = ++view.token;
+  const month = view.month;
+  $("month-name").textContent = monthName(month);
+  $("prev").disabled = month <= "2000-01";
+  $("next").disabled = month >= "2099-12";
+  $("totals").replaceChildren();
+  $("list").replaceChildren(el("div", { class: "empty", text: "Memuat…" }));
+  try {
+    const data = await api(`/api/transactions?month=${month}`);
+    if (token === view.token) render(data);
+  } catch (e) {
+    if (token === view.token) loadError($("list"), e, load);
+  }
+}
+
+function go(month) {
+  view.month = month;
+  history.replaceState(null, "", `/transactions?month=${month}`);
+  load();
+}
+
+// ---- dialog -------------------------------------------------------------------------------
+function openDialog(cls, label, content) {
+  const box = el("dialog", { class: `modal ${cls}`, "aria-label": label }, content);
+  // jangan ditutup (Esc) selagi menunggu server
+  box.addEventListener("cancel", (ev) => { if (box.querySelector(".is-busy")) ev.preventDefault(); });
+  box.addEventListener("close", () => { box.remove(); document.body.classList.remove("modal-open"); });
+  document.body.append(box);
+  document.body.classList.add("modal-open");
+  box.showModal();
+  return box;
+}
+
+function field(id, label, attrs) {
+  const input = el("input", { id, autocomplete: "off", ...attrs });
+  const text = el("label", { for: id, text: label });
+  return { input, label: text, node: el("div", { class: "field" }, text, input) };
+}
+
+function openForm(item) {
+  let type = item ? item.type : "out";
+  const at = field("f-at", "Waktu (WIB)", { type: "datetime-local", min: "2000-01-01T00:00", max: "2099-12-31T23:59" });
+  const desc = field("f-desc", "Keterangan", { type: "text", maxlength: "255" });
+  const money = { type: "text", inputmode: "numeric", maxlength: "15" };
+  const amount = field("f-amount", "Nilai (Rp)", { ...money, placeholder: "mis. 25.000" });
+  const deduction = field("f-deduction", "", { ...money, placeholder: "0" });
+  const note = field("f-note", "", { type: "text", maxlength: "255" });
+  at.input.value = item ? item.occurred_at : wibNow();
+  desc.input.value = item ? item.description : "";
+  amount.input.value = item ? amountText(item.amount) : "";
+  deduction.input.value = item && item.deduction ? amountText(item.deduction) : "";
+  note.input.value = (item && item.deduction_note) || "";
+
+  const sum = el("output", { class: "v num", for: "f-amount f-deduction" });
+  const err = el("p", { class: "error", role: "alert" });
+  const pills = [["out", "Pengeluaran"], ["in", "Pemasukan"]].map(([value, text]) =>
+    el("button", { class: "pill", type: "button", "data-type": value, text,
+                   onclick: () => { type = value; refresh(); } }));
+
+  const deducted = () => (deduction.input.value.trim() ? parseAmount(deduction.input.value) : 0);
+  function refresh() {
+    for (const p of pills) {
+      const on = p.dataset.type === type;
+      p.classList.toggle("on", on);
+      p.setAttribute("aria-pressed", String(on));
+    }
+    deduction.label.textContent = type === "in" ? "Potongan (Rp)" : "Admin / tambahan (Rp)";
+    note.label.textContent = type === "in" ? "Keterangan potongan (opsional)" : "Keterangan tambahan (opsional)";
+    const a = parseAmount(amount.input.value), d = deducted();
+    sum.textContent = a === null || d === null ? "—" : formatRp(total(type, a, d));
+  }
+  for (const f of [amount, deduction]) {
+    f.input.addEventListener("input", (ev) => { groupInput(f.input, ev); refresh(); });
+  }
+
+  const save = el("button", { class: "btn primary", type: "submit", text: "Simpan" });
+  const cancel = el("button", { class: "btn", type: "button", text: "Batal", onclick: () => box.close() });
+  const submit = (ev) => {
+    ev.preventDefault();
+    const a = parseAmount(amount.input.value), d = deducted();
+    if (a === null || d === null) {
+      err.textContent = `${a === null ? "Nilai" : deduction.label.textContent.replace(" (Rp)", "")} ` +
+        "tidak dikenali. Contoh: 25000 atau 25.000";
+      return;
+    }
+    err.textContent = "";
+    busy(save, "Menyimpan…", async () => {
+      cancel.disabled = true;
+      try {
+        const saved = await api(item ? `/api/transactions/${item.id}` : "/api/transactions", {
+          method: item ? "PUT" : "POST",
+          body: { type, occurred_at: at.input.value.slice(0, 16), description: desc.input.value, amount: a,
+                  deduction: d, deduction_note: note.input.value },
+        });
+        box.close();
+        go(saved.occurred_at.slice(0, 7));   // tampilkan bulan tempat transaksinya berada
+      } catch (e) {
+        err.textContent = errorText(e);
+      } finally {
+        cancel.disabled = false;
+      }
+    });
+  };
+
+  const title = item ? "Ubah transaksi" : "Tambah transaksi";
+  const form = el("form", { novalidate: true, onsubmit: submit },
+    el("div", { class: "modal-body" },
+      el("h4", { class: "modal-title", text: title }),
+      el("div", { class: "type-pills", role: "group", "aria-label": "Tipe" }, pills),
+      at.node, desc.node, amount.node, deduction.node, note.node,
+      el("div", { class: "kv tx-total" }, el("span", { class: "k", text: "Total" }), sum),
+      err),
+    el("div", { class: "modal-actions" }, cancel, save));
+  refresh();
+  const box = openDialog("tx-modal", title, form);
+}
+
+function confirmDelete(item) {
+  const err = el("p", { class: "error", role: "alert" });
+  const cancel = el("button", { class: "btn", type: "button", text: "Batal", onclick: () => box.close() });
+  const remove = el("button", { class: "btn danger", type: "button", text: "Hapus", onclick: () =>
+    busy(remove, "Menghapus…", async () => {
+      cancel.disabled = true;
+      try {
+        await api(`/api/transactions/${item.id}`, { method: "DELETE" });
+        box.close();
+        load();
+      } catch (e) {
+        err.textContent = errorText(e);
+        if (e.status === 404) load();   // sudah terhapus dari tempat lain
+      } finally {
+        cancel.disabled = false;
+      }
+    }) });
+  const box = openDialog("confirm-modal", "Hapus transaksi", [
+    el("div", { class: "modal-body" },
+      el("h4", { class: "modal-title", text: "Hapus transaksi ini?" }),
+      el("p", { class: "modal-text", text: `"${item.description}" senilai ${formatRp(item.total)} akan dihapus permanen.` }),
+      err),
+    el("div", { class: "modal-actions" }, cancel, remove)]);
+  cancel.focus();
+}
+
+$("add").addEventListener("click", () => openForm(null));
+$("prev").addEventListener("click", () => go(shift(view.month, -1)));
+$("next").addEventListener("click", () => go(shift(view.month, 1)));
+
+initShell();
+load();
