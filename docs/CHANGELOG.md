@@ -34,6 +34,7 @@ git log --oneline -- cashflow/auth.py
 
 ### Dokumen
 
+- Desain kategori transaksi. Detail: [spec](superpowers/specs/2026-12-26-kategori-design.md).
 - Desain dan rencana backup transaksi ke Google Sheets, satu file per tahun. Detail: [spec](superpowers/specs/2026-12-26-backup-google-sheets-design.md), [plan](superpowers/plans/2026-12-26-backup-google-sheets.md).
 
 ## 2026-12-25
