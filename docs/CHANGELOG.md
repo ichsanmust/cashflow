@@ -27,9 +27,13 @@ git log --oneline -- cashflow/auth.py
 
 ## 2026-12-26
 
+### Fitur
+
+- Backup transaksi ke Google Sheets, satu file per tahun dengan tab per bulan, sinkron otomatis atau lewat tombol di Setting. Detail: [panduan](backup-google-sheets.md). Deploy: belum
+
 ### Dokumen
 
-- Desain dan rencana backup transaksi ke Google Sheets, satu file per tahun; fiturnya belum dikerjakan. Detail: [spec](superpowers/specs/2026-12-26-backup-google-sheets-design.md), [plan](superpowers/plans/2026-12-26-backup-google-sheets.md).
+- Desain dan rencana backup transaksi ke Google Sheets, satu file per tahun. Detail: [spec](superpowers/specs/2026-12-26-backup-google-sheets-design.md), [plan](superpowers/plans/2026-12-26-backup-google-sheets.md).
 
 ## 2026-12-25
 
