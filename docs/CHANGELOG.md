@@ -29,6 +29,7 @@ git log --oneline -- cashflow/auth.py
 
 ### Fitur
 
+- `6c4cc9f` Tampilan proporsional di iPhone 15 Pro, Legion Tab Gen 3, dan desktop: tombol lebih kecil dengan area ketuk tetap 44px, ikon di menu bawah, ringkasan dan filter Transaksi lebih ringkas, dan transaksi terakhir di samping Resume pada layar lebar. Deploy: lokal sejak 2026-12-26; VPS belum
 - `418c839` Card 5 transaksi terakhir di halaman Resume, urut waktu dicatat; transaksi baru muncul tanpa muat ulang. Deploy: lokal sejak 2026-12-26; VPS belum
 - `eb9ab4b` Bagian Per bulan dan Per kategori di Resume terlipat secara default. Deploy: lokal sejak 2026-12-26; VPS belum
 - `2b17ef9..e05a4cd` Kategori transaksi (awalnya Living, Playing, Saving) yang dikelola di Setting: wajib untuk transaksi baru di web dan bot, dengan kolom dan filter di Transaksi, total per bulan di Resume, serta ikut di export, impor, template impor, dan Google Sheets. Detail: [spec](superpowers/specs/2026-12-26-kategori-design.md). Deploy: lokal sejak 2026-12-26; VPS belum
