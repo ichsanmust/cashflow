@@ -8,10 +8,6 @@ Hal yang sudah dipertimbangkan tetapi belum dikerjakan. Tujuan app ini tetap: ca
 
 ## Kalau nanti terasa perlu
 
-- **Widget iPhone lewat Scriptable** (dicatat atas permintaan pemilik, dikerjakan setelah VPS). Web app tidak bisa membuat widget sendiri. Scriptable adalah aplikasi gratis di App Store yang menjalankan skrip kecil sebagai widget.
-  - Isi widget: Sisa, Masuk, dan Keluar bulan ini; diketuk membuka halaman Resume.
-  - Yang perlu dibuat di app: satu alamat baca-saja yang hanya memberi tiga angka itu, dengan token khusus yang dibuat dan dicabut di Setting. Bukan password login, dan tidak bisa mengubah data.
-  - Yang perlu diingat: iPhone yang menentukan kapan widget diperbarui, jadi angkanya bisa terlambat; dan angkanya terlihat di layar utama.
 - **Ringkasan bulanan di Telegram.** Satu pesan tiap tanggal 1: Masuk, Keluar, dan Sisa bulan lalu.
 
 ## Sengaja tidak ditambahkan

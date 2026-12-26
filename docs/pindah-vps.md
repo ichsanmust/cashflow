@@ -40,7 +40,7 @@ Sumber data = **VPS, bukan laptop** (data laptop berhenti di 2026-12-26).
 5. Claude VPS berhenti setelah Tahap 0. Tidak ada STOP = balas "lanjut".
 6. Cashflow: public key yang ditampilkan ditambahkan di GitHub repo cashflow, Settings, Deploy keys, tanpa write access. Hapus deploy key VPS lama.
 7. Reboot sekali setelah cashflow terpasang (kernel baru), sebelum app kedua.
-8. Isi ulang kunci di Setting, lalu tes: kirim struk, sinkron Sheets, tes Telegram.
+8. Isi ulang kunci di Setting, lalu tes: kirim struk, sinkron Sheets, tes Telegram. IP ganti: salin ulang skrip [widget iPhone](widget-iphone.md) dari Setting, karena alamat app tertulis di dalamnya.
 9. btc-ai-bot: posisi paper terbuka ikut pindah; candle 1 menit yang terlewat diputar ulang saat start. Cek saklar Bot aktif.
 
 ## 4. Verifikasi dari laptop

@@ -51,6 +51,7 @@ Bug fix:
 | 2026-12-25 | Cashflow: catat pemasukan dan pengeluaran lewat bot Telegram, resume bulanan dan tahunan di web | [specs/2026-12-25-cashflow-design.md](specs/2026-12-25-cashflow-design.md) | [plans/2026-12-25-cashflow.md](plans/2026-12-25-cashflow.md) | Selesai (2026-12-25); aktif di lokal, VPS sejak 2026-12-26 | `47b4319..8ee215a` |
 | 2026-12-26 | Backup transaksi ke Google Sheets, satu arah dari app, satu file per tahun dengan tab per bulan | [specs/2026-12-26-backup-google-sheets-design.md](specs/2026-12-26-backup-google-sheets-design.md) | [plans/2026-12-26-backup-google-sheets.md](plans/2026-12-26-backup-google-sheets.md) | Selesai (2026-12-26); aktif di lokal, VPS sejak 2026-12-26 | `16a285a..b5f5372` |
 | 2026-12-26 | Kategori transaksi: tabel master di Setting, wajib untuk transaksi baru, dengan filter, total di Resume, impor, dan Google Sheets | [specs/2026-12-26-kategori-design.md](specs/2026-12-26-kategori-design.md) | [plans/2026-12-26-kategori.md](plans/2026-12-26-kategori.md) | Selesai (2026-12-26); aktif di lokal, VPS sejak 2026-12-26 | `2b17ef9..e05a4cd` |
+| 2026-12-26 | Widget iPhone lewat Scriptable: ringkasan bulan ini, 3 transaksi terakhir, dan nominal yang bisa disembunyikan | [specs/2026-12-26-widget-iphone-design.md](specs/2026-12-26-widget-iphone-design.md) | [plans/2026-12-26-widget-iphone.md](plans/2026-12-26-widget-iphone.md) | Sedang dikerjakan (Task 4 selesai; tinggal dicoba di iPhone) | `feat/widget-iphone` |
 
 ## Daftar bug fix
 
