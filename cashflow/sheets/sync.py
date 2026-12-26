@@ -216,7 +216,8 @@ class SheetSync:
                 await self._save(j, self._broken(j, _NO_KEY))
             return cfg.auto
         for j in jobs:   # disimpan bersama statusnya, supaya masih berlaku bila tulisannya gagal lalu diulang
-            j.state = replace(j.state, approved=max(j.state.approved, approve.get(j.year, 0)))
+            if approve.get(j.year, 0) > j.state.approved:   # pemilik mengira sudah beres: masalah berikutnya dikabari lagi
+                j.state = replace(j.state, approved=approve[j.year], told=False, since=None)
         if how == "auto":   # tahun yang bermasalah ikut walaupun isinya sudah kembali sama
             jobs = [j for j in jobs if j.state.problem or not _in_sync(j.state, j.sheet_id, j.rows)]
         if not cfg.private_key or not jobs:
@@ -260,7 +261,7 @@ class SheetSync:
         missing = len(j.diff.deleted)
         if needs_approval(j.diff, j.book.old, rows) and missing > j.state.approved:
             self._pauses.pop(j.year, None)
-            if j.state.approved:   # pemilik mengira sudah beres: kabari lagi
+            if j.state.approved:
                 j.state = replace(j.state, approved=0, told=False)
             await self._save(j, self._broken(j, f"{missing} transaksi di Sheets sudah tidak ada di app. Sinkron dihentikan "
                                                 "supaya bisa Anda periksa dulu.", missing))
@@ -269,7 +270,7 @@ class SheetSync:
 
     async def _write(self, client, j: _Job, rows: list[Row], how: str) -> bool:
         now = int(self._clock())
-        months = None if how == "manual" else stale_months(j.year, j.book.old, rows)
+        months = None if how == "manual" or not j.book.old else stale_months(j.year, j.book.old, rows)
         # selama belum pasti tertulis, tahun ini dianggap belum sama: app bisa mati atau balasannya hilang
         j.state = replace(j.state, synced="")
         await self._save(j, j.state)

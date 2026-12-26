@@ -174,6 +174,9 @@ export function refreshSheets() {
         if (!data) {
           $("sheets-sum").textContent = "Gagal memuat";
           loadError($("sheets-load"), e, refreshSheets);
+        } else {   // jalannya sinkron tidak diketahui: tombolnya jangan ikut macet
+          data.running = false;
+          paintButtons();
         }
       }
       if (again) await new Promise((done) => setTimeout(done, GAP_MS));

@@ -681,3 +681,28 @@ async def test_unexpected_error_names_the_place(w, caplog):
     w.during_read = boom
     await w.sync.sync("auto")
     assert "KeyError" in caplog.text and "test_sheets_sync.py:" in caplog.text and "Rahasia" not in caplog.text
+
+
+async def test_missing_main_tab_rewrites_every_month(w):
+    w.setup()
+    w.add("Kopi")
+    gone = w.add("Lama", at=NOV)
+    await w.sync.sync("auto")
+    w.books[A].tabs = [t for t in w.books[A].tabs if t["title"] != ALL]   # dihapus pemilik di Google Sheets
+    w.delete(gone)
+    await w.sync.sync("auto")
+    assert month_tab(w, "2026-11") == [] and w.column(ALL) == ["Kopi"]
+
+
+async def test_failure_after_an_approval_is_told_again(w):
+    w.bot()
+    w.setup()
+    ids = [w.add(f"T{i}") for i in range(20)]
+    await w.sync.sync("auto")
+    w.delete(*ids[:12])
+    await w.sync.sync("auto")
+    w.fail[A] = DENIED
+    await w.sync.sync("manual", {2026: 12})
+    for _ in range(26):
+        await w.step(3600)
+    assert len(w.sent) == 2 and DENIED[0] in w.sent[1][1]
