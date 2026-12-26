@@ -65,8 +65,9 @@ class Progress:
         self._hub.publish("progress", {"id": self._job, "text": text, "done": done, "total": total})
 
 
-def watch(session_factory, hub: Hub) -> None:
-    """Setiap transaksi dan pemakaian AI yang tersimpan, dari web, bot, atau impor, dikabarkan setelah commit."""
+def watch(session_factory, hub: Hub, after=None) -> None:
+    """Setiap transaksi dan pemakaian AI yang tersimpan, dari web, bot, atau impor, dikabarkan setelah commit: ke browser,
+    dan lewat after() bila diisi."""
     def flushed(session, _):
         if any(isinstance(o, _WATCHED) for group in (session.new, session.dirty, session.deleted) for o in group):
             session.info["tx_changed"] = True
@@ -78,6 +79,8 @@ def watch(session_factory, hub: Hub) -> None:
     def committed(session):
         if session.info.pop("tx_changed", False):
             hub.publish("transactions")
+            if after:
+                after()
 
     def rolled_back(session):
         session.info.pop("tx_changed", None)
