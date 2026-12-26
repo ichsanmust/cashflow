@@ -11,7 +11,7 @@ import re
 import time
 from weakref import WeakValueDictionary
 
-from cashflow import drafts
+from cashflow import categories, drafts
 from cashflow.ai import connections, images, receipt
 from cashflow.bot import cards, text_input
 from cashflow.bot.telegram import TelegramError
@@ -27,7 +27,7 @@ HELP = ("Kirim foto struk, bukti transfer, atau slip gaji (gambar atau PDF). "
         f"Struk yang panjang lebih jelas bila dikirim sebagai file.\n\n{MANUAL}")
 NOT_UNDERSTOOD = f"Format tidak dikenali. Contoh:\n{text_input.EXAMPLES}"
 EXPIRED = "Kartu ini sudah tidak berlaku"
-_BUTTON = re.compile(r"d:([0-9]{1,10}):(?:(save|edit|cancel|back)|type:(in|out)|f:(time|description|amount|deduction))")
+_BUTTON = re.compile(r"d:([0-9]{1,10}):(?:(save|edit|cancel|back)|type:(in|out)|f:(time|description|amount|deduction)|cat:([0-9]{1,9}))")
 BAD_TOKEN = (401, 404)   # 404: bentuk tokennya salah; gambarnya dibaca setelah token diperbaiki
 MAX_TRIES = 5   # percobaan mengambil satu gambar
 MAX_CRASHES = 2   # app mati saat membuka gambar yang sama, misalnya kehabisan memori
@@ -163,15 +163,20 @@ class Handler:
         if not found:
             await self._tg.answer(query["id"], EXPIRED)
             return
-        _, action, tx_type, field = m.groups()
+        _, action, tx_type, field, category_id = m.groups()
 
         def act(s) -> str:
             if action == "save":
-                return "Tersimpan" if drafts.save(s, draft_id, self._now()) else ""
+                if drafts.save(s, draft_id, self._now()):
+                    return "Tersimpan"
+                d = s.get(Draft, draft_id)   # kartu lama bisa punya tombol Simpan walau isiannya belum lengkap
+                return drafts.problems(s, d)[0] if d.status == "open" else ""
             if action == "cancel":
                 drafts.cancel(s, draft_id)
             elif tx_type:
                 drafts.set_type(s, draft_id, tx_type)
+            elif category_id:
+                drafts.set_category(s, draft_id, int(category_id))
             elif field:
                 drafts.start_edit(s, draft_id, field)
             return ""
@@ -215,14 +220,16 @@ class Handler:
             d = s.get(Draft, draft_id)
             if d is None or (behind_only and not d.undelivered):
                 return None
+            choices = [(c.id, c.name) for c in categories.active(s)] if d.status == "open" else []
+            name = (dict(choices) if d.status == "open" else categories.names(s)).get(d.category_id)
             if d.status == "failed":
                 text, buttons = d.problem, []
             elif d.status == "open" and view == "menu":
-                text, buttons = cards.render_menu(d)
+                text, buttons = cards.render_menu(d, name)
             elif d.status == "open" and view == "prompt" and d.editing:
-                text, buttons = cards.render_prompt(d)
+                text, buttons = cards.render_prompt(d, name)
             else:
-                text, buttons = cards.render(d, drafts.warnings(s, d), drafts.problems(d))
+                text, buttons = cards.render(d, drafts.warnings(s, d), drafts.problems(s, d), choices, name)
             return d.chat_id, d.card_message_id, text, buttons, d.status != "failed"
         shown = await self._db(render)
         if shown is not None:

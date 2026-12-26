@@ -6,7 +6,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from cashflow import ledger
+from cashflow import categories, ledger
 from cashflow.ai.receipt import Receipt
 from cashflow.bot.text_input import clean, parse_deduction, parse_when
 from cashflow.ledger import TEXT_MAX, TxInput
@@ -38,7 +38,8 @@ def new_reading(s: Session, chat_id: int, message_id: int, file_id: str, caption
 def new_open(s: Session, chat_id: int, message_id: int, tx: TxInput, now: int) -> Draft | None:
     return _add(s, Draft(status="open", chat_id=chat_id, source_message_id=message_id, tx_type=tx.tx_type,
                          occurred_ts=tx.occurred_ts, description=tx.description, amount=tx.amount,
-                         deduction=tx.deduction, deduction_note=tx.deduction_note, created_ts=now))
+                         deduction=tx.deduction, deduction_note=tx.deduction_note, category_id=tx.category_id,
+                         created_ts=now))
 
 
 def for_message(s: Session, chat_id: int, message_id: int) -> Draft | None:
@@ -124,14 +125,17 @@ def fail(s: Session, d: Draft, problem: str) -> None:
 
 
 def _tx(d: Draft) -> TxInput:
-    return TxInput(d.tx_type, d.occurred_ts, d.description, d.amount, d.deduction, d.deduction_note)
+    return TxInput(d.tx_type, d.occurred_ts, d.description, d.amount, d.deduction, d.deduction_note,
+                   d.category_id)
 
 
-def problems(d: Draft) -> list[str]:
+def problems(s: Session, d: Draft) -> list[str]:
     """Yang menghalangi simpan."""
     out = ["Pilih Pemasukan atau Pengeluaran"] if d.tx_type is None else []
     if d.amount is None:
         out.append("Nilai belum terbaca")
+    if not categories.usable(s, d.category_id):   # belum dipilih, atau dinonaktifkan selagi kartunya terbuka
+        out.append("Pilih kategori")
     return out or ledger.validate(_tx(d))
 
 
@@ -153,7 +157,7 @@ def warnings(s: Session, d: Draft) -> list[str]:
 def save(s: Session, draft_id: int, now: int) -> Transaction | None:
     """Draf menjadi transaksi, sekali saja. None bila tidak ada, sudah diproses, atau belum lengkap."""
     d = _open(s, draft_id)
-    if d is None or problems(d):
+    if d is None or problems(s, d):
         return None
     if not _move(s, d.id, ("open",), "saved"):
         s.rollback()
@@ -234,6 +238,17 @@ def set_type(s: Session, draft_id: int, tx_type: str) -> Draft | None:
         d.deduction, d.deduction_note, d.sender_fee = 0, None, False   # bukan potongan pemasukan
     d.tx_type = tx_type
     s.commit()
+    return d
+
+
+def set_category(s: Session, draft_id: int, category_id: int) -> Draft | None:
+    """Kategori yang sudah tidak bisa dipilih diabaikan: tombolnya hilang saat kartunya ditampilkan lagi."""
+    d = _open(s, draft_id)
+    if d is None:
+        return None
+    if categories.usable(s, category_id):
+        d.category_id = category_id
+        s.commit()
     return d
 
 

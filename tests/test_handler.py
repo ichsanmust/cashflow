@@ -7,7 +7,7 @@ import pytest
 from PIL import Image
 from sqlalchemy.exc import OperationalError
 
-from cashflow import drafts
+from cashflow import categories, drafts
 from cashflow.ai.receipt import NotConfigured, ReadFailed, Receipt
 from cashflow.bot import handler as handler_module
 from cashflow.bot.handler import READING, Handler
@@ -120,11 +120,12 @@ async def test_photo_to_saved_transaction(bot):
     await bot.photo()
     (card, (text, _)), = bot.tg.chat.items()   # "Membaca struk…" diganti, bukan pesan baru
     assert text.startswith("Pemasukan\n") and "Total      : Rp 970.000" in text
-    assert bot.rows(Transaction) == []
+    assert bot.rows(Transaction) == [] and "Simpan" not in str(bot.tg.chat[card][1])
+    await bot.tap(card, "Saving")
     await bot.tap(card, "Simpan")
     t, = bot.rows(Transaction)
-    assert (t.tx_type, t.amount, t.deduction, t.created_ts) == ("in", 1_000_000, 30_000, NOW + 9)
-    assert bot.tg.chat[card][0].endswith("Tersimpan") and bot.tg.chat[card][1] == [] and bot.tg.toasts == ["Tersimpan"]
+    assert (t.tx_type, t.amount, t.deduction, t.created_ts, t.category_id) == ("in", 1_000_000, 30_000, NOW + 9, 3)
+    assert bot.tg.chat[card][0].endswith("Tersimpan") and bot.tg.chat[card][1] == [] and bot.tg.toasts == ["", "Tersimpan"]
 
 
 async def test_reading_message_first_and_largest_photo_used(bot):
@@ -135,6 +136,7 @@ async def test_reading_message_first_and_largest_photo_used(bot):
 
 async def test_double_tap_makes_one_transaction(bot):
     await bot.text("keluar 25rb kopi")
+    await bot.press(1000, "d:1:cat:1")
     await bot.press(1000, "d:1:save")
     await bot.press(1000, "d:1:save")
     assert len(bot.rows(Transaction)) == 1 and bot.tg.last.endswith("Tersimpan")
@@ -182,11 +184,12 @@ async def test_start_shows_chat_id_only_when_unset(session_factory):
 
 async def test_edit_amount(bot):
     await bot.text("keluar 25rb kopi")
+    await bot.press(1000, "d:1:cat:1")
     await bot.tap(1000, "Ubah")
     await bot.tap(1000, "Nilai")
     assert "Ketik nilainya" in bot.tg.chat[1000][0]
     await bot.text("30rb")
-    assert "Rp 30.000" in bot.tg.chat[1000][0] and [t for t, _ in bot.tg.chat[1000][1][1]] == ["Simpan", "Ubah", "Batal"]
+    assert "Rp 30.000" in bot.tg.chat[1000][0] and [t for t, _ in bot.tg.chat[1000][1][2]] == ["Simpan", "Ubah", "Batal"]
     assert bot.rows(Draft)[0].amount == 30_000 and len(bot.tg.chat) == 1
 
 
@@ -296,6 +299,7 @@ async def test_text_works_without_ai(session_factory):
     await _configured(session_factory)
     bot = answering(session_factory, NotConfigured("Lengkapi di menu Setting."))
     await bot.text("keluar 10.000 transfer admin 1000")
+    await bot.press(1000, "d:1:cat:1")
     await bot.tap(1000, "Simpan")
     t, = bot.rows(Transaction)
     assert (t.amount, t.deduction, t.occurred_ts) == (10_000, 1_000, NOW)
@@ -490,6 +494,7 @@ async def test_transfer_is_saved_only_after_choosing_the_type(session_factory, b
     await bot.press(1000, "d:1:save")
     assert bot.rows(Transaction) == []
     await bot.tap(1000, "Pemasukan")
+    await bot.press(1000, "d:1:cat:1")
     await bot.tap(1000, "Simpan")
     assert [(t.tx_type, t.amount) for t in bot.rows(Transaction)] == [("in", 50_000)]
 
@@ -565,6 +570,7 @@ async def _slow_edit(bot, monkeypatch, before=None):
 async def test_old_card_never_lands_after_the_new_one(bot, monkeypatch):
     await bot.text("keluar 25rb makan")
     card = max(bot.tg.chat)
+    await bot.press(card, "d:1:cat:1")
     go, reader = await _slow_edit(bot, monkeypatch)
     tap = asyncio.create_task(bot.press(card, "d:1:save"))
     while bot.rows(Draft)[0].status != "saved":
@@ -608,3 +614,49 @@ async def test_card_that_keeps_failing_lets_images_through(bot, monkeypatch):
         await bot.photo()
     first, image = bot.rows(Draft)
     assert first.undelivered and image.status == "open" and not image.undelivered
+
+
+async def test_save_from_a_card_sent_before_categories(bot):
+    await bot.text("keluar 25rb kopi")
+    bot.tg.chat[1000] = ("kartu lama", [[("Simpan", "d:1:save")]])
+    await bot.tap(1000, "Simpan")
+    assert bot.rows(Transaction) == [] and bot.tg.toasts == ["Pilih kategori"]
+    assert "- Pilih kategori" in bot.tg.last and [t for t, _ in bot.tg.chat[1000][1][1]] == ["Living", "Playing", "Saving"]
+
+
+async def test_double_tap_on_a_category_keeps_it(bot):
+    await bot.text("keluar 25rb kopi")
+    await bot.press(1000, "d:1:cat:2")
+    await bot.press(1000, "d:1:cat:2")
+    assert bot.rows(Draft)[0].category_id == 2 and "✓ Playing" in str(bot.tg.chat[1000][1])
+    assert "Kategori   : Playing" in bot.tg.last
+
+
+async def test_category_turned_off_while_the_card_is_open(bot):
+    await bot.text("keluar 25rb kopi")
+    await bot.press(1000, "d:1:cat:2")
+    with bot.sf() as s:
+        categories.change(s, 2, active=False)
+        s.commit()
+    await bot.tap(1000, "Simpan")
+    assert bot.rows(Transaction) == [] and "Kategori   : belum dipilih" in bot.tg.last and "Playing" not in str(bot.tg.chat[1000])
+    await bot.press(1000, "d:1:cat:2")   # tombol dari kartu yang belum disegarkan
+    assert "Simpan" not in str(bot.tg.chat[1000][1])
+
+
+async def test_saved_card_keeps_showing_the_category(bot):
+    await bot.text("keluar 25rb kopi")
+    await bot.tap(1000, "Playing")
+    await bot.tap(1000, "Simpan")
+    assert "Kategori   : Playing" in bot.tg.last and bot.tg.last.endswith("Tersimpan")
+
+
+async def test_editing_keeps_the_category(bot):
+    await bot.text("keluar 25rb kopi")
+    await bot.tap(1000, "Playing")
+    await bot.press(1000, "d:1:f:amount")
+    assert "Kategori   : Playing" in bot.tg.last
+    await bot.text("30rb")
+    await bot.press(1000, "d:1:type:in")
+    d, = bot.rows(Draft)
+    assert (d.amount, d.tx_type, d.category_id) == (30_000, "in", 2)

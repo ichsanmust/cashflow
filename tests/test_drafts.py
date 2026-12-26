@@ -3,7 +3,7 @@ from datetime import datetime
 
 import pytest
 
-from cashflow import drafts, ledger
+from cashflow import categories, drafts, ledger
 from cashflow.ai.receipt import Receipt
 from cashflow.ledger import TxInput
 from cashflow.models import Draft, Transaction
@@ -11,7 +11,7 @@ from cashflow.timeutil import wib_ts
 from conftest import NOW
 
 CHAT = 777
-TX = TxInput("out", NOW, "transfer", 10_000, 1_000, "admin")
+TX = TxInput("out", NOW, "transfer", 10_000, 1_000, "admin", 1)
 RECEIPT = Receipt("in", NOW - 3600, "Gaji Desember", 1_000_000, 30_000, "pajak", 970_000)
 
 
@@ -26,6 +26,7 @@ def opened(session, message_id=10, tx=TX):
 def filled(session, receipt=RECEIPT, **kw):
     d = reading(session, **kw)
     drafts.fill(session, d, receipt, "hash-1")
+    drafts.set_category(session, d.id, 1)
     return d
 
 
@@ -55,12 +56,12 @@ def test_cannot_save_cancelled_incomplete_reading_or_missing(session):
     assert drafts.cancel(session, a.id) is True and drafts.cancel(session, a.id) is False
     b = filled(session, replace(RECEIPT, amount=None), message_id=2)
     c = reading(session, 3)
-    d = opened(session, 4, TxInput("in", NOW, "gaji", 100, 200))   # potongan melebihi nilai
+    d = opened(session, 4, TxInput("in", NOW, "gaji", 100, 200, category_id=1))   # potongan melebihi nilai
     for draft_id in (a.id, b.id, c.id, d.id, 999):
         assert drafts.save(session, draft_id, NOW) is None
     assert count(session) == 0
-    assert drafts.problems(b) == ["Nilai belum terbaca"]
-    assert drafts.problems(d) == ["Potongan tidak boleh melebihi nilai"]
+    assert drafts.problems(session, b) == ["Nilai belum terbaca"]
+    assert drafts.problems(session, d) == ["Potongan tidak boleh melebihi nilai"]
 
 
 def test_same_message_makes_one_draft(session):
@@ -79,7 +80,7 @@ def test_fill_from_receipt(session):
 def test_transfer_waits_for_a_type(session):
     ledger.create(session, TxInput("out", NOW, "Transfer", 1_000_000), NOW)
     d = filled(session, replace(RECEIPT, tx_type=None))
-    assert d.tx_type is None and drafts.problems(d) == ["Pilih Pemasukan atau Pengeluaran"]
+    assert d.tx_type is None and drafts.problems(session, d) == ["Pilih Pemasukan atau Pengeluaran"]
     assert drafts.warnings(session, d) == ["Mungkin sudah tercatat: Transfer, Rp 1.000.000"]
     assert drafts.save(session, d.id, NOW) is None
     drafts.set_type(session, d.id, "in")
@@ -239,3 +240,35 @@ def test_cleanup_removes_after_7_days(session):
     drafts.cleanup(session, NOW)
     assert [d.id for d in session.query(Draft)] == [keep.id]
     assert count(session) == 1
+
+
+def test_category_is_required_and_stored(session):
+    d = opened(session, tx=replace(TX, category_id=None))
+    assert drafts.problems(session, d) == ["Pilih kategori"] and drafts.save(session, d.id, NOW) is None
+    for want in (2, 2, 3):
+        assert drafts.set_category(session, d.id, want).category_id == want
+    assert drafts.save(session, d.id, NOW).category_id == 3
+    assert drafts.set_category(session, d.id, 1) is None   # sudah tersimpan
+
+
+def test_unusable_category_is_not_chosen(session):
+    categories.change(session, 2, active=False)
+    session.commit()
+    d = opened(session)
+    for bad in (2, 99):
+        assert drafts.set_category(session, d.id, bad).category_id == 1
+
+
+def test_category_turned_off_or_deleted_while_open(session):
+    a, b = opened(session, 1), opened(session, 2, replace(TX, category_id=2))
+    categories.change(session, 1, active=False)
+    categories.delete(session, 2)
+    session.commit()
+    for d in (a, b):
+        assert drafts.problems(session, d) == ["Pilih kategori"] and drafts.save(session, d.id, NOW) is None
+    assert count(session) == 0
+
+
+def test_missing_parts_are_listed_together(session):
+    d = opened(session, tx=TxInput(None, NOW, "x", None))
+    assert drafts.problems(session, d) == ["Pilih Pemasukan atau Pengeluaran", "Nilai belum terbaca", "Pilih kategori"]
