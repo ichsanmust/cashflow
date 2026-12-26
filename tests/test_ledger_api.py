@@ -1,11 +1,11 @@
 import pytest
 
-from cashflow import ledger
+from cashflow import categories, ledger
 from cashflow.timeutil import wib_ts
 from tests.conftest import NOW
 
 BASE = {"type": "out", "occurred_at": "2026-12-25T13:20", "description": "Transfer", "amount": 10000,
-        "deduction": 1000, "deduction_note": "admin"}
+        "deduction": 1000, "deduction_note": "admin", "category_id": 1}
 
 
 def _post(client, **over):
@@ -16,7 +16,7 @@ def test_create_and_list(client):
     r = _post(client)
     assert r.status_code == 201
     item = r.json()
-    assert item == {**BASE, "id": item["id"], "total": 11000}
+    assert item == {**BASE, "id": item["id"], "total": 11000, "category": "Living"}
     body = client.get("/api/transactions?month=2026-12").json()
     assert body == {"month": "2026-12", "totals": {"in": 0, "out": 11000, "net": -11000}, "items": [{**item, "ai": None}]}
     assert client.get("/api/transactions?month=2026-11").json()["items"] == []
@@ -25,7 +25,7 @@ def test_create_and_list(client):
 def test_defaults(client, monkeypatch):
     monkeypatch.setattr("cashflow.web.ledger_api._now", lambda: NOW)
     r = client.post("/api/transactions", json={"type": "in", "occurred_at": "2026-12-01T00:00",
-                                               "description": " Gaji ", "amount": 5})
+                                               "description": " Gaji ", "amount": 5, "category_id": 3})
     assert r.status_code == 201
     assert (r.json()["description"], r.json()["deduction"], r.json()["deduction_note"]) == ("Gaji", 0, None)
     # tanpa parameter: bulan dan tahun berjalan menurut WIB
@@ -70,6 +70,12 @@ def test_requires_login_and_origin(anon_client, client):
     ({"occurred_at": "2026-02-30T10:00"}, "Waktu"),
     ({"occurred_at": "1999-12-31T23:59"}, "Waktu"),
     ({"occurred_at": None}, "Waktu"),
+    ({"category_id": "1"}, "Kategori tidak dikenal"),
+    ({"category_id": True}, "Kategori tidak dikenal"),
+    ({"category_id": 1.0}, "Kategori tidak dikenal"),
+    ({"category_id": 2**31}, "Kategori tidak dikenal"),
+    ({"category_id": 10**30}, "Kategori tidak dikenal"),
+    ({"category_id": -(10**30)}, "Kategori tidak dikenal"),
 ])
 def test_validation_422(client, over, word):
     tx_id = _post(client).json()["id"]
@@ -105,7 +111,7 @@ def test_update_keeps_seconds_when_minute_unchanged(client, session_factory):
     with session_factory() as s:
         tx_id = ledger.create(s, ledger.TxInput("out", ts, "Struk", 500), NOW).id
         s.commit()
-    body = {"type": "out", "occurred_at": "2026-12-25T13:20", "description": "Struk baru", "amount": 500}
+    body = {"type": "out", "occurred_at": "2026-12-25T13:20", "description": "Struk baru", "amount": 500}   # transaksi lama tanpa kategori
     assert client.put(f"/api/transactions/{tx_id}", json=body).status_code == 200
     with session_factory() as s:
         assert ledger.get(s, tx_id).occurred_ts == ts
@@ -124,3 +130,68 @@ def test_summary(client):
     assert len(body["months"]) == 12
     assert body["months"][0] == {"month": 1, "in": 100000, "out": 0, "net": 100000, "count": 1}
     assert body["months"][11]["count"] == 1
+
+
+def _old(session_factory, category_id=None):
+    """Transaksi yang sudah tersimpan, tanpa lewat API."""
+    ts = wib_ts(__import__("datetime").datetime(2026, 12, 25, 13, 20))
+    with session_factory() as s:
+        tx_id = ledger.create(s, ledger.TxInput("out", ts, "Lama", 500, category_id=category_id), NOW).id
+        s.commit()
+    return tx_id
+
+
+def _turn_off(session_factory, category_id):
+    with session_factory() as s:
+        categories.change(s, category_id, active=False)
+        s.commit()
+
+
+def test_new_transaction_needs_a_category(client):
+    for r in (_post(client, category_id=None),
+              client.post("/api/transactions", json={k: v for k, v in BASE.items() if k != "category_id"})):
+        assert r.status_code == 422 and r.json()["detail"] == "Kategori wajib dipilih"
+    assert client.get("/api/transactions?month=2026-12").json()["items"] == []
+
+
+def test_inactive_category_is_rejected_for_new(client, session_factory):
+    tx_id = _post(client).json()["id"]
+    _turn_off(session_factory, 2)
+    for category_id in (2, 99, 0, -1):
+        for r in (_post(client, category_id=category_id),
+                  client.put(f"/api/transactions/{tx_id}", json={**BASE, "category_id": category_id})):
+            assert r.status_code == 422, category_id
+            assert r.json()["detail"] == "Kategori ini sudah tidak aktif. Pilih yang lain."
+    items = client.get("/api/transactions?month=2026-12").json()["items"]
+    assert [(i["id"], i["category_id"]) for i in items] == [(tx_id, 1)]
+
+
+def test_old_empty_category_can_stay_empty(client, session_factory):
+    tx_id = _old(session_factory)
+    r = client.put(f"/api/transactions/{tx_id}", json={**BASE, "category_id": None})
+    assert r.status_code == 200 and (r.json()["category_id"], r.json()["category"]) == (None, None)
+    r = client.put(f"/api/transactions/{tx_id}", json={**BASE, "category_id": 2})
+    assert r.status_code == 200 and (r.json()["category_id"], r.json()["category"]) == (2, "Playing")
+
+
+def test_filled_category_cannot_be_emptied(client, session_factory):
+    tx_id = _old(session_factory, 1)
+    r = client.put(f"/api/transactions/{tx_id}", json={**BASE, "category_id": None})
+    assert r.status_code == 422 and r.json()["detail"] == "Kategori wajib dipilih"
+    with session_factory() as s:
+        assert ledger.get(s, tx_id).category_id == 1
+
+
+def test_edit_keeps_an_inactive_category(client, session_factory):
+    tx_id = _old(session_factory, 2)
+    _turn_off(session_factory, 2)
+    r = client.put(f"/api/transactions/{tx_id}", json={**BASE, "category_id": 2})
+    assert r.status_code == 200 and (r.json()["category_id"], r.json()["category"]) == (2, "Playing")
+
+
+def test_category_name_in_search_and_similar(client):
+    _post(client)
+    found = client.post("/api/search", json={"q": "Transfer"}).json()["items"]
+    same = client.post("/api/similar", json={"type": "out", "occurred_at": BASE["occurred_at"],
+                                             "amount": BASE["amount"]}).json()["match"]
+    assert [(i["category_id"], i["category"]) for i in (*found, same)] == [(1, "Living")] * 2

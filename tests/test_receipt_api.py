@@ -53,7 +53,7 @@ def test_sender_fee_is_marked_for_the_form(client, answer):
 
 def test_same_file_is_recognised_after_saving(client, answer):
     got = client.post(URL, content=jpeg()).json()
-    tx = {k: got[k] for k in ("type", "occurred_at", "amount", "source_hash")} | {"description": "Lain"}
+    tx = {k: got[k] for k in ("type", "occurred_at", "amount", "source_hash")} | {"description": "Lain", "category_id": 1}
     assert client.post("/api/transactions", json={**tx, "amount": 7}).status_code == 201
     assert client.post(URL, content=jpeg()).json()["notes"] == ["Mungkin sudah tercatat: Lain, Rp 7"]
     assert client.post("/api/transactions", json={**tx, "source_hash": "x"}).status_code == 422

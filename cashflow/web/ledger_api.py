@@ -9,7 +9,7 @@ from typing import Literal
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, StrictInt, StrictStr, ValidationError
 
-from cashflow import importer, ledger
+from cashflow import categories, importer, ledger
 from cashflow.ai import usage
 from cashflow.money import MAX_AMOUNT, total
 from cashflow.timeutil import wib_datetime, wib_ts
@@ -22,6 +22,7 @@ _MONTH = re.compile(r"(20[0-9]{2})-(0[1-9]|1[0-2])")
 _WHEN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}")
 _HASH = re.compile(r"[0-9a-f]{64}")
 _QUERY_MAX, _WORDS_MAX = 100, 10
+_INT_MAX = 2**31 - 1   # batas kolom INT; lebih dari ini database error
 _WHEN_FORMAT = "%Y-%m-%dT%H:%M"
 
 _PROBLEMS = {
@@ -32,6 +33,7 @@ _PROBLEMS = {
     "deduction": "Potongan harus bilangan bulat",
     "deduction_note": "Keterangan potongan harus berupa teks",
     "source_hash": "Tanda file tidak dikenal",
+    "category_id": "Kategori tidak dikenal",
 }
 
 
@@ -43,6 +45,7 @@ class TxBody(BaseModel):
     deduction: StrictInt = 0
     deduction_note: StrictStr | None = None
     source_hash: StrictStr | None = None   # dari /api/receipt, untuk mengenali struk yang sama
+    category_id: StrictInt | None = None
 
 
 async def _read(request: Request, model: type[BaseModel]):
@@ -69,19 +72,31 @@ async def _read_tx(request: Request) -> tuple[ledger.TxInput, str | None]:
         raise HTTPException(422, _PROBLEMS["occurred_at"]) from None
     if body.source_hash is not None and not _HASH.fullmatch(body.source_hash):
         raise HTTPException(422, _PROBLEMS["source_hash"])
-    return (ledger.TxInput(body.type, ts, body.description, body.amount, body.deduction, body.deduction_note),
-            body.source_hash)
+    if body.category_id is not None and abs(body.category_id) > _INT_MAX:
+        raise HTTPException(422, _PROBLEMS["category_id"])
+    return (ledger.TxInput(body.type, ts, body.description, body.amount, body.deduction, body.deduction_note,
+                           body.category_id), body.source_hash)
 
 
-def _item(t) -> dict:
+def _check_category(s, category_id: int | None) -> None:
+    """Untuk kategori yang baru dipilih: wajib diisi dan masih aktif."""
+    if category_id is None:
+        raise HTTPException(422, "Kategori wajib dipilih")
+    if not categories.usable(s, category_id):
+        raise HTTPException(422, "Kategori ini sudah tidak aktif. Pilih yang lain.")
+
+
+def _item(t, names: dict[int, str]) -> dict:
     return {"id": t.id, "type": t.tx_type, "occurred_at": wib_datetime(t.occurred_ts).strftime(_WHEN_FORMAT),
             "description": t.description, "amount": t.amount, "deduction": t.deduction,
-            "deduction_note": t.deduction_note, "total": total(t.tx_type, t.amount, t.deduction)}
+            "deduction_note": t.deduction_note, "total": total(t.tx_type, t.amount, t.deduction),
+            "category_id": t.category_id, "category": names.get(t.category_id)}
 
 
 def _items(s, rows) -> list[dict]:
     reads = usage.by_file(s, {t.source_hash for t in rows if t.source_hash})   # ai null: diisi tangan
-    return [{**_item(t), "ai": reads.get(t.source_hash)} for t in rows]
+    names = categories.names(s)
+    return [{**_item(t, names), "ai": reads.get(t.source_hash)} for t in rows]
 
 
 def _id(tx_id: str) -> int:
@@ -159,18 +174,19 @@ def post_similar(request: Request, body: SimilarBody = Depends(_read_similar)):
         raise HTTPException(422, _PROBLEMS["occurred_at"]) from None
     with request.app.state.session_factory() as s:
         t = ledger.similar(s, body.type, ts, body.amount, body.source_hash)
-        return {"match": t and _item(t)}
+        return {"match": t and _item(t, categories.names(s))}
 
 
 @router.post("/transactions", status_code=201, dependencies=mutating)
 def post_transaction(request: Request, body: tuple = Depends(_read_tx)):
     tx, source_hash = body
     with request.app.state.session_factory() as s:
+        _check_category(s, tx.category_id)
         try:
             t = ledger.create(s, tx, _now(), source_hash=source_hash)
         except ValueError as e:
             raise HTTPException(422, str(e)) from None
-        item = _item(t)
+        item = _item(t, categories.names(s))
         s.commit()
     return item
 
@@ -181,11 +197,15 @@ def put_transaction(tx_id: str, request: Request, body: tuple = Depends(_read_tx
     tx, _ = body
     with request.app.state.session_factory() as s:
         try:
-            old_ts = ledger.get(s, key).occurred_ts
+            old = ledger.get(s, key)
+            # Yang tidak diubah boleh tetap: kosong pada transaksi lama, atau kategori yang sudah nonaktif.
+            if tx.category_id != old.category_id:
+                _check_category(s, tx.category_id)
+            old_ts = old.occurred_ts
             # Form hanya punya menit: detik aslinya dipertahankan selama menitnya tidak diubah.
             if old_ts - old_ts % 60 == tx.occurred_ts:
                 tx.occurred_ts = old_ts
-            item = _item(ledger.update(s, key, tx, _now()))
+            item = _item(ledger.update(s, key, tx, _now()), categories.names(s))
         except ledger.NotFound as e:
             raise HTTPException(404, str(e)) from None
         except ValueError as e:

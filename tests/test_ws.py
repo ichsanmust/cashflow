@@ -14,7 +14,7 @@ from test_import_api import CHOSEN, COMMIT, send
 from test_receipt_api import URL, answer, jpeg  # noqa: F401
 
 JOB = "ab" * 16
-TX = {"type": "out", "occurred_at": "2026-12-25T10:00", "description": "Kopi", "amount": 5000}
+TX = {"type": "out", "occurred_at": "2026-12-25T10:00", "description": "Kopi", "amount": 5000, "category_id": 1}
 
 
 def closed_with(client, headers):
