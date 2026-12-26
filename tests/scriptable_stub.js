@@ -26,7 +26,8 @@ const globals = {
   SFSymbol: { named: (name) => ({ image: name }) },
   URLScheme: { forRunningScript: () => "scriptable:///run/Cashflow" },
   FileManager: { local: () => ({ documentsDirectory: () => "/d", joinPath: (a, b) => `${a}/${b}`,
-    readString: (p) => { if (!(p in out.files)) throw new Error("tidak ada"); return out.files[p]; },
+    fileExists: (p) => p in out.files,
+    readString: (p) => (p in out.files ? out.files[p] : null),   // Scriptable asli tidak melempar error
     writeString: (p, t) => { out.files[p] = t; } }) },
   Keychain: { contains: (k) => k in out.keychain, get: (k) => out.keychain[k], set: (k, v) => { out.keychain[k] = v; } },
   Request: class {
