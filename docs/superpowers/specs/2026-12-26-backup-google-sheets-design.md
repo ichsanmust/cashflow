@@ -1,6 +1,6 @@
 # Desain: Backup transaksi ke Google Sheets
 
-Status: Selesai (2026-12-26, commit `16a285a..b5f5372`; aktif di lokal, VPS belum)
+Status: Selesai (2026-12-26, commit `16a285a..b5f5372`; aktif di lokal, VPS sejak 2026-12-26)
 Tanggal: 2026-12-26
 
 Tanda **[P]** = keputusan pemilik. Tanda **[U]** = usulan Claude yang boleh dikoreksi.

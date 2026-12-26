@@ -1,6 +1,6 @@
 # Desain: Kategori transaksi
 
-Status: Selesai (2026-12-26); aktif di lokal, VPS belum. Commit `2b17ef9..e05a4cd`
+Status: Selesai (2026-12-26); aktif di lokal, VPS sejak 2026-12-26. Commit `2b17ef9..e05a4cd`
 Tanggal: 2026-12-26
 
 Tanda **[P]** = keputusan pemilik. Tanda **[U]** = usulan Claude yang boleh dikoreksi.
