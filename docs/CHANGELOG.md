@@ -28,8 +28,8 @@ git log --oneline -- cashflow/auth.py
 ## 2026-12-26
 
 ### Fitur
-- `ee937ea` Warna dark theme dirapikan memakai warna ikon app: kuningan untuk tombol utama, link, dan pilihan aktif; hijau untuk uang masuk; merah untuk minus, galat, dan hapus. Pengeluaran biasa memakai warna teks. Garis dan titik warna-warni di Setting serta gradasi biru di Resume dihapus. Deploy: lokal sejak 2026-12-26; VPS belum
 
+- `ee937ea` Warna dark theme dirapikan memakai warna ikon app: kuningan untuk tombol utama, link, dan pilihan aktif; hijau untuk uang masuk; merah untuk minus, galat, dan hapus. Pengeluaran biasa memakai warna teks. Garis dan titik warna-warni di Setting serta gradasi biru di Resume dihapus. Deploy: lokal sejak 2026-12-26; VPS belum
 - `6c4cc9f` Tampilan proporsional di iPhone 15 Pro, Legion Tab Gen 3, dan desktop: tombol lebih kecil dengan area ketuk tetap 44px, ikon di menu bawah, ringkasan dan filter Transaksi lebih ringkas, dan transaksi terakhir di samping Resume pada layar lebar. Deploy: lokal sejak 2026-12-26; VPS belum
 - `418c839` Card 5 transaksi terakhir di halaman Resume, urut waktu dicatat; transaksi baru muncul tanpa muat ulang. Deploy: lokal sejak 2026-12-26; VPS belum
 - `eb9ab4b` Bagian Per bulan dan Per kategori di Resume terlipat secara default. Deploy: lokal sejak 2026-12-26; VPS belum
