@@ -12,7 +12,8 @@ const fm = FileManager.local();
 const FILE = fm.joinPath(fm.documentsDirectory(), "cashflow-widget.json");
 
 function bacaSimpanan() {
-  try { return JSON.parse(fm.readString(FILE)); } catch (e) { return {}; }
+  if (!fm.fileExists(FILE)) return {};   // pertama kali dijalankan
+  try { return JSON.parse(fm.readString(FILE)) || {}; } catch (e) { return {}; }
 }
 function simpan(isi) { fm.writeString(FILE, JSON.stringify(isi)); }
 

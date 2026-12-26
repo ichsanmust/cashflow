@@ -27,6 +27,11 @@ git log --oneline -- cashflow/auth.py
 
 ## 2026-12-26
 
+### Perbaikan bug
+
+- `b639b42` Tombol di Setting → Widget iPhone tidak lagi menempel: Salin skrip, Ganti token, dan Cabut token sebaris di semua ukuran, dan token baru tampil di bawahnya. Deploy: belum
+- `fa89292` Skrip widget iPhone tidak lagi gagal saat pertama dijalankan. Skrip yang sudah ada di Scriptable perlu disalin ulang. Detail: [catatan](superpowers/fixes/2026-12-26-widget-simpanan-kosong.md). Deploy: belum
+
 ### Fitur
 
 - `af7a56b` Widget iPhone lewat Scriptable: Sisa, Masuk, Keluar, pembanding bulan lalu, dan 3 transaksi terakhir, dengan ikon mata untuk menyembunyikan nominal. Token baca-saja dibuat dan dicabut di Setting. Tanpa perubahan struktur database. Detail: [panduan](widget-iphone.md), [spec](superpowers/specs/2026-12-26-widget-iphone-design.md). Deploy: belum

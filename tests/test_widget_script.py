@@ -61,6 +61,12 @@ def test_hidden_from_the_start_without_leaking_amount_sign_or_colour():
     assert nodes(plus["widget"], "image")[0]["image"] == "eye.slash"
 
 
+@pytest.mark.parametrize("content", ["", "null", "{rusak"])
+def test_broken_saved_file_starts_over(content):
+    out = run(files={FILE: content})
+    assert "••••••" in texts(out) and out["saved"]["data"] == DATA
+
+
 def test_negative_balance_is_red():
     out = run(data={"net": -1_500_000}, saved={"tampil": True})
     (t,) = [t for t in nodes(out["widget"], "text") if t["text"] == "-1.500.000"]
