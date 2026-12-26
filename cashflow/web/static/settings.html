@@ -147,6 +147,37 @@
           <p class="note" id="sheets-why"></p>
         </form>
       </details>
+
+      <details class="section" id="widget-box">
+        <summary class="section-head"><h3>Widget iPhone</h3><span class="aside" id="widget-sum">Memuat&hellip;</span></summary>
+        <div class="sec-body">
+          <div id="widget-load"></div>
+          <ol class="note">
+            <li>Pasang Scriptable dari App Store.</li>
+            <li>Salin skrip di bawah, tempel ke skrip baru di Scriptable, lalu beri nama Cashflow.</li>
+            <li>Buat token di sini, lalu salin.</li>
+            <li>Jalankan skripnya di Scriptable dan tempel tokennya.</li>
+            <li>Di layar utama, tambahkan widget Scriptable ukuran sedang, lalu pilih skrip Cashflow.</li>
+          </ol>
+          <div class="actions">
+            <button class="btn" type="button" id="widget-copy-script" disabled>Salin skrip</button>
+            <span class="note" id="widget-script-msg" role="status"></span>
+          </div>
+          <div class="widget-token" id="widget-token-box" hidden>
+            <p class="note">Token hanya ditampilkan sekali. Siapa pun yang memegangnya bisa melihat ringkasan bulan ini.</p>
+            <div class="actions">
+              <code id="widget-token"></code>
+              <button class="btn" type="button" id="widget-copy-token">Salin token</button>
+              <span class="note" id="widget-token-msg" role="status"></span>
+            </div>
+          </div>
+          <div class="actions">
+            <button class="btn" type="button" id="widget-create" disabled>Buat token</button>
+            <button class="btn" type="button" id="widget-revoke" hidden>Cabut token</button>
+            <span class="note" id="widget-msg" role="status"></span>
+          </div>
+        </div>
+      </details>
     </div>
 
     <div class="stack side-col">

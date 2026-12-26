@@ -29,6 +29,7 @@ git log --oneline -- cashflow/auth.py
 
 ### Fitur
 
+- `af7a56b` Widget iPhone lewat Scriptable: Sisa, Masuk, Keluar, pembanding bulan lalu, dan 3 transaksi terakhir, dengan ikon mata untuk menyembunyikan nominal. Token baca-saja dibuat dan dicabut di Setting. Tanpa perubahan struktur database. Detail: [panduan](widget-iphone.md), [spec](superpowers/specs/2026-12-26-widget-iphone-design.md). Deploy: belum
 - `5195fc6` Pesan bot Telegram dirapikan: judul kartu tebal dan memuat statusnya ("Pengeluaran tersimpan"), keterangan tepat di bawahnya, tabel hanya untuk waktu, kategori, dan angka, serta peringatan dan petunjuk sebagai teks biasa. Contoh ketikan dan chat ID bisa disalin dengan sekali ketuk, dan petunjuk biaya admin tidak lagi memakai contoh pajak. Tombol, alur, dan hitungan tidak berubah. Deploy: lokal sejak 2026-12-26; VPS sejak 2026-12-26
 - `5f7e89e` Warna aksen diganti dari kuningan pucat ke emas pekat, dan hijau serta merah dibuat lebih menyala. Deploy: lokal sejak 2026-12-26; VPS sejak 2026-12-26
 - `ee937ea` Warna dark theme dirapikan memakai warna ikon app: kuningan untuk tombol utama, link, dan pilihan aktif; hijau untuk uang masuk; merah untuk minus, galat, dan hapus. Pengeluaran biasa memakai warna teks. Garis dan titik warna-warni di Setting serta gradasi biru di Resume dihapus. Deploy: lokal sejak 2026-12-26; VPS sejak 2026-12-26
