@@ -118,6 +118,21 @@ function renderNow(c) {
   $("now").hidden = false;
 }
 
+/** Yang terakhir dicatat, dari web, bot, atau impor. `known`: yang sudah tampil sebelumnya; sisanya disorot sebentar. */
+function renderLatest(items, known) {
+  $("latest-sec").hidden = !items.length;
+  $("latest").replaceChildren(...items.map((t) => {
+    const at = t.occurred_at;
+    const when = `${Number(at.slice(8, 10))} ${MONTHS[Number(at.slice(5, 7)) - 1].slice(0, 3)} ${at.slice(0, 4)}, ${at.slice(11)}`;
+    const income = t.type === "in";
+    return el("li", { class: known && !known.has(t.id) && "fresh" },
+      el("a", { href: `/transactions?month=${at.slice(0, 7)}` },
+        el("span", { class: "latest-desc", text: t.description }),
+        el("span", { class: `num ${income ? "up" : "down"}`, text: `${income ? "+" : "−"}${rp(t.total)}` }),
+        el("span", { class: "latest-sub", text: `${t.category || "Tanpa kategori"} · ${when}` })));
+  }));
+}
+
 /** Token menurut bulan gambarnya dikirim, bukan tanggal di struknya. */
 function renderAi(ai) {
   $("ai-sec").hidden = !ai.calls;
@@ -133,9 +148,10 @@ function renderAi(ai) {
       [m.calls, m.input, m.output].map((v) => el("td", { class: "r num", text: amountText(v) })))))));
 }
 
-function render() {
+function render(known = null) {
   const d = view.data;
   renderNow(d.current);
+  renderLatest(d.latest ?? [], known);   // server versi lama belum mengirimnya
   const years = [...new Set([...d.years, d.year])].sort((a, b) => b - a);
   $("year").replaceChildren(...years.map((v) => el("option", { value: String(v), text: String(v) })));
   $("year").value = String(d.year);
@@ -162,8 +178,9 @@ async function refresh(tries = 0) {
   try {
     const data = await api(`/api/summary?year=${view.year}`);
     if (token !== view.token || JSON.stringify(data) === JSON.stringify(view.data)) return;
+    const known = new Set((view.data.latest ?? []).map((t) => t.id));
     view.data = data;
-    render();
+    render(known);
   } catch {   // angka lama tetap tampil
     if (tries < 3) setTimeout(() => { if (token === view.token) refresh(tries + 1); }, 5000);
   }

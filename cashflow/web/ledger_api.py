@@ -117,7 +117,9 @@ def _year(year: str | None = None) -> int:
 @router.get("/summary", dependencies=authed)
 def get_summary(request: Request, year: int = Depends(_year)):
     with request.app.state.session_factory() as s:
-        return {**ledger.year_summary(s, year, _now()), "current": ledger.current_month(s, _now()), "ai": usage.year(s, year)}
+        names = categories.names(s)
+        return {**ledger.year_summary(s, year, _now()), "current": ledger.current_month(s, _now()), "ai": usage.year(s, year),
+                "latest": [_item(t, names) for t in ledger.latest(s)]}
 
 
 @router.get("/export", dependencies=authed)

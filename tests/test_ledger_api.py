@@ -1,6 +1,7 @@
 import pytest
 
 from cashflow import categories, ledger
+from cashflow.ledger import TxInput
 from cashflow.timeutil import wib_ts
 from tests.conftest import NOW
 
@@ -195,3 +196,15 @@ def test_category_name_in_search_and_similar(client):
     same = client.post("/api/similar", json={"type": "out", "occurred_at": BASE["occurred_at"],
                                              "amount": BASE["amount"]}).json()["match"]
     assert [(i["category_id"], i["category"]) for i in (*found, same)] == [(1, "Living")] * 2
+
+
+def test_summary_lists_what_was_recorded_last(client, session_factory):
+    assert client.get("/api/summary").json()["latest"] == []
+    with session_factory() as s:
+        for i in range(7):   # yang dicatat belakangan justru bertanggal lebih lama
+            ledger.create(s, TxInput("out", NOW - i * 40 * 86400, f"T{i}", 1000, category_id=2), NOW + i // 2)
+        s.commit()
+    for year in ("2020", "2026"):   # tidak ikut tahun yang dipilih
+        got = client.get("/api/summary", params={"year": year}).json()["latest"]
+        assert [t["description"] for t in got] == ["T6", "T5", "T4", "T3", "T2"]
+    assert (got[0]["category"], got[0]["total"]) == ("Playing", 1000)

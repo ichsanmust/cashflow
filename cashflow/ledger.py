@@ -166,6 +166,11 @@ def _has(word: str):
     return or_(*found)
 
 
+def latest(s: Session, count: int = 5) -> list[Transaction]:
+    """Yang terakhir dicatat, bukan yang tanggalnya terbaru: struk lama yang baru masuk tetap terlihat."""
+    return list(s.scalars(select(Transaction).order_by(Transaction.created_ts.desc(), Transaction.id.desc()).limit(count)))
+
+
 def search(s: Session, text: str) -> list[Transaction]:
     """Transaksi di semua bulan yang memuat semua kata di `text`, terbaru dulu. Nominal boleh ditulis terpisah
     seperti di halaman (Rp 25.000, 25 rb): dicari sebagai kata apa adanya dan sebagai satu nominal."""
