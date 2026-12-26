@@ -12,7 +12,7 @@ EXAMPLES = ("keluar 25rb makan siang\n"
             "masuk 1jt gaji potongan 30rb pajak\n"
             "keluar 10.000 transfer admin 1000")
 WHEN_HELP = "Waktu tidak dikenali. Contoh: 25/12/2026 18:30, 25/12, atau 18:30"
-DEDUCTION_HELP = "Potongan tidak dikenali. Contoh: 30rb pajak, atau 0 untuk menghapus"
+DEDUCTION_HELP = "Nominalnya tidak dikenali. Contoh: 30rb, atau 0 untuk menghapus"
 
 _TYPES = {"masuk": "in", "pemasukan": "in", "keluar": "out", "pengeluaran": "out"}
 _UNIT = r"(?:rb|ribu|k|jt|juta)\b"

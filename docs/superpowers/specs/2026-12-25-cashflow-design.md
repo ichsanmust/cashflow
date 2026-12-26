@@ -69,11 +69,12 @@ Bot baru, terpisah dari bot app BTC **[U]**. Bot membaca pesan dengan long polli
 
 ```
 Pemasukan
-Waktu      : 25 Des 2026, 09:00
-Keterangan : Gaji Desember
-Nilai      : Rp 1.000.000
-Potongan   : Rp 30.000 (pajak)
-Total      : Rp 970.000
+Gaji Desember
+Waktu    : 25 Des 2026, 09:00
+Kategori : Living
+Nilai    : Rp 1.000.000
+Potongan : Rp 30.000 (pajak)
+Total    : Rp 970.000
 
 [Simpan]  [Ubah]  [Batal]
 ```

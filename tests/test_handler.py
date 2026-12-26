@@ -41,14 +41,14 @@ class FakeTelegram:
                 del self.fail[i]
                 raise error
 
-    async def send(self, chat_id, text, buttons=None, pre=False):
+    async def send(self, chat_id, text, buttons=None, html=False):
         self._maybe_fail("send")
         assert chat_id == OWNER or "Chat ID" in text
         mid = 1000 + len(self.chat)
         self.chat[mid] = (text, buttons or [])
         return mid
 
-    async def edit(self, chat_id, message_id, text, buttons=None, pre=False):
+    async def edit(self, chat_id, message_id, text, buttons=None, html=False):
         self._maybe_fail("edit")
         self.chat[message_id] = (text, buttons or [])
 
@@ -119,13 +119,13 @@ def answering(session_factory, error):
 async def test_photo_to_saved_transaction(bot):
     await bot.photo()
     (card, (text, _)), = bot.tg.chat.items()   # "Membaca struk…" diganti, bukan pesan baru
-    assert text.startswith("Pemasukan\n") and "Total      : Rp 970.000" in text
+    assert text.startswith("<b>Pemasukan</b>\n") and "Total    : Rp 970.000" in text
     assert bot.rows(Transaction) == [] and "Simpan" not in str(bot.tg.chat[card][1])
     await bot.tap(card, "Saving")
     await bot.tap(card, "Simpan")
     t, = bot.rows(Transaction)
     assert (t.tx_type, t.amount, t.deduction, t.created_ts, t.category_id) == ("in", 1_000_000, 30_000, NOW + 9, 3)
-    assert bot.tg.chat[card][0].endswith("Tersimpan") and bot.tg.chat[card][1] == [] and bot.tg.toasts == ["", "Tersimpan"]
+    assert bot.tg.chat[card][0].startswith("<b>Pemasukan tersimpan</b>") and bot.tg.chat[card][1] == [] and bot.tg.toasts == ["", "Tersimpan"]
 
 
 async def test_reading_message_first_and_largest_photo_used(bot):
@@ -139,7 +139,7 @@ async def test_double_tap_makes_one_transaction(bot):
     await bot.press(1000, "d:1:cat:1")
     await bot.press(1000, "d:1:save")
     await bot.press(1000, "d:1:save")
-    assert len(bot.rows(Transaction)) == 1 and bot.tg.last.endswith("Tersimpan")
+    assert len(bot.rows(Transaction)) == 1 and " tersimpan</b>" in bot.tg.last
 
 
 async def test_image_is_never_stored(bot):
@@ -265,7 +265,7 @@ async def test_album_makes_one_card_per_photo(bot):
 
 async def test_caption(bot):
     await bot.photo(caption="THR")
-    assert "Keterangan : THR" in bot.tg.last
+    assert bot.tg.last.split("\n")[1] == "THR"
 
 
 async def _configured(session_factory):
@@ -507,12 +507,12 @@ async def test_card_left_behind_is_redrawn_when_telegram_recovers(bot):
     bot.tg.fail = [("edit", TelegramError(502, "putus"))]
     with pytest.raises(TelegramError):
         await bot.h.handle(tap)
-    assert bot.tg.last.startswith("Pengeluaran")
+    assert bot.tg.last.startswith("<b>Pengeluaran</b>")
     bot.h.wake.clear()
     await bot.h.sorry(tap)   # poller menyerah setelah beberapa kali
     assert bot.h.wake.is_set()
     await bot.h.process_reading()
-    assert bot.tg.last.startswith("Pemasukan") and bot.rows(Draft)[0].undelivered is False
+    assert bot.tg.last.startswith("<b>Pemasukan</b>") and bot.rows(Draft)[0].undelivered is False
 
 
 async def test_skipped_typing_is_redrawn_too(bot):
@@ -629,7 +629,7 @@ async def test_double_tap_on_a_category_keeps_it(bot):
     await bot.press(1000, "d:1:cat:2")
     await bot.press(1000, "d:1:cat:2")
     assert bot.rows(Draft)[0].category_id == 2 and "✓ Playing" in str(bot.tg.chat[1000][1])
-    assert "Kategori   : Playing" in bot.tg.last
+    assert "Kategori : Playing" in bot.tg.last
 
 
 async def test_category_turned_off_while_the_card_is_open(bot):
@@ -639,7 +639,7 @@ async def test_category_turned_off_while_the_card_is_open(bot):
         categories.change(s, 2, active=False)
         s.commit()
     await bot.tap(1000, "Simpan")
-    assert bot.rows(Transaction) == [] and "Kategori   : belum dipilih" in bot.tg.last and "Playing" not in str(bot.tg.chat[1000])
+    assert bot.rows(Transaction) == [] and "Kategori : belum dipilih" in bot.tg.last and "Playing" not in str(bot.tg.chat[1000])
     await bot.press(1000, "d:1:cat:2")   # tombol dari kartu yang belum disegarkan
     assert "Simpan" not in str(bot.tg.chat[1000][1])
 
@@ -648,14 +648,14 @@ async def test_saved_card_keeps_showing_the_category(bot):
     await bot.text("keluar 25rb kopi")
     await bot.tap(1000, "Playing")
     await bot.tap(1000, "Simpan")
-    assert "Kategori   : Playing" in bot.tg.last and bot.tg.last.endswith("Tersimpan")
+    assert "Kategori : Playing" in bot.tg.last and " tersimpan</b>" in bot.tg.last
 
 
 async def test_editing_keeps_the_category(bot):
     await bot.text("keluar 25rb kopi")
     await bot.tap(1000, "Playing")
     await bot.press(1000, "d:1:f:amount")
-    assert "Kategori   : Playing" in bot.tg.last
+    assert "Kategori : Playing" in bot.tg.last
     await bot.text("30rb")
     await bot.press(1000, "d:1:type:in")
     d, = bot.rows(Draft)

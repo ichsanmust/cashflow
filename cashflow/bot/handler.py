@@ -22,7 +22,7 @@ from cashflow.settings_store import AppSettings, load_settings
 log = logging.getLogger(__name__)
 
 READING = "Membaca struk…"
-MANUAL = f"Bisa juga diketik, contohnya:\n{text_input.EXAMPLES}"
+MANUAL = f"Bisa juga diketik. Contoh:\n{text_input.EXAMPLES}"
 HELP = ("Kirim foto struk, bukti transfer, atau slip gaji (gambar atau PDF). "
         f"Struk yang panjang lebih jelas bila dikirim sebagai file.\n\n{MANUAL}")
 NOT_UNDERSTOOD = f"Format tidak dikenali. Contoh:\n{text_input.EXAMPLES}"
@@ -62,7 +62,7 @@ class Handler:
         owner = (await self._settings()).telegram_chat_id
         if not owner:
             if message and str(message.get("text") or "").split()[:1] == ["/start"]:
-                await self._tg.send(chat["id"], f"Chat ID Anda: {chat['id']}\nIsi angka ini di menu Setting, bagian Telegram.")
+                await self._tg.send(chat["id"], f"Chat ID Anda: <code>{chat['id']}</code>\n\nIsi angka ini di menu Setting, bagian Telegram.", html=True)
             return
         if str(chat["id"]) != owner:
             return
@@ -73,7 +73,7 @@ class Handler:
         elif "text" in message:
             await self._typed(chat["id"], message)
         else:
-            await self._tg.send(chat["id"], HELP)
+            await self._tg.send(chat["id"], cards.with_examples(HELP), html=True)
 
     async def sorry(self, update: dict) -> None:
         """Beri tahu pemilik bahwa pesan atau tombolnya dilewati karena error."""
@@ -138,7 +138,7 @@ class Handler:
                     await self._show(d.id)
                 return
         if tx is None:
-            await self._tg.send(chat_id, HELP if text.startswith("/") else NOT_UNDERSTOOD)
+            await self._tg.send(chat_id, cards.with_examples(HELP if text.startswith("/") else NOT_UNDERSTOOD), html=True)
             return
         await self._end_edit(chat_id)   # transaksi baru, bukan isian untuk kartu yang sedang diubah
         d = await self._db(lambda s: drafts.new_open(s, chat_id, message["message_id"], tx, message["date"])
@@ -223,14 +223,14 @@ class Handler:
             choices = [(c.id, c.name) for c in categories.active(s)] if d.status == "open" else []
             name = (dict(choices) if d.status == "open" else categories.names(s)).get(d.category_id)
             if d.status == "failed":
-                text, buttons = d.problem, []
+                text, buttons = cards.with_examples(d.problem), []
             elif d.status == "open" and view == "menu":
                 text, buttons = cards.render_menu(d, name)
             elif d.status == "open" and view == "prompt" and d.editing:
                 text, buttons = cards.render_prompt(d, name)
             else:
                 text, buttons = cards.render(d, drafts.warnings(s, d), drafts.problems(s, d), choices, name)
-            return d.chat_id, d.card_message_id, text, buttons, d.status != "failed"
+            return d.chat_id, d.card_message_id, text, buttons
         shown = await self._db(render)
         if shown is not None:
             await self._replace(draft_id, *shown)
@@ -239,15 +239,15 @@ class Handler:
     async def _delivered(self, draft_id: int) -> None:
         await self._db(lambda s: drafts.delivered(s, draft_id))
 
-    async def _replace(self, draft_id: int, chat_id: int, card: int | None, text: str, buttons, pre: bool) -> None:
+    async def _replace(self, draft_id: int, chat_id: int, card: int | None, text: str, buttons) -> None:
         if card is not None:
             try:
-                return await self._tg.edit(chat_id, card, text, buttons, pre=pre)
+                return await self._tg.edit(chat_id, card, text, buttons, html=True)
             except TelegramError as e:
                 if e.status != 400:
                     raise
                 # pesan lamanya sudah dihapus atau tidak bisa diubah lagi: kirim yang baru
-        await self._set_card(draft_id, await self._tg.send(chat_id, text, buttons, pre=pre))
+        await self._set_card(draft_id, await self._tg.send(chat_id, text, buttons, html=True))
 
     # ---- membaca gambar ------------------------------------------------------------------
     async def process_reading(self) -> None:
