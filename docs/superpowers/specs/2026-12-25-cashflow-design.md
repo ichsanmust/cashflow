@@ -194,7 +194,7 @@ Yang disesuaikan hanya bagian khusus trading **[U]**:
 |---|---|
 | Folder project di Mac **[P]** | `~/Web Programming/experiment/cashflow` |
 | Port | `127.0.0.1:8003` |
-| Alamat | `https://cash.<IP_VPS>.sslip.io` |
+| Alamat | `https://<IP_VPS>.sslip.io` (alamat utama; app BTC di `btc-ai-bot.<IP_VPS>.sslip.io` dan `btc-trade-investment.<IP_VPS>.sslip.io`) |
 | Folder, user Linux, service | `/opt/cashflow`, `cashflow`, `cashflow` |
 | Database | `cashflow`, user `cashflow_user` |
 

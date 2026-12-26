@@ -1,6 +1,8 @@
 # Panduan Deploy VPS Baru: Cashflow (Ubuntu 22.04 / 24.04)
 
-Panduan bertahap dari **VPS baru (kosong)** sampai aplikasi berjalan 24/7 (MySQL, HTTPS, systemd). Pilihan sudah ditetapkan: reverse proxy **Caddy**, tanpa domain, HTTPS gratis lewat **`cash.<IP_VPS>.sslip.io`** (mis. IP `203.0.113.10` → `https://cash.203.0.113.10.sslip.io`).
+Panduan bertahap dari **VPS baru (kosong)** sampai aplikasi berjalan 24/7 (MySQL, HTTPS, systemd). Pilihan sudah ditetapkan: reverse proxy **Caddy**, tanpa domain, HTTPS gratis lewat **`<IP_VPS>.sslip.io`** (mis. IP `203.0.113.10` → `https://203.0.113.10.sslip.io`).
+
+Cashflow memakai alamat utama. App lain yang dipasang sesudahnya memakai subdomain di IP yang sama: `btc-ai-bot.<IP_VPS>.sslip.io` dan `btc-trade-investment.<IP_VPS>.sslip.io`.
 
 VPS yang sudah menjalankan app lain (mis. btc-ai-bot)? Pakai [`deploy-vps-existing.md`](deploy-vps-existing.md).
 
@@ -20,7 +22,7 @@ VPS yang sudah menjalankan app lain (mis. btc-ai-bot)? Pakai [`deploy-vps-existi
 
 **Tanyakan ke pemilik sebelum eksekusi:**
 
-1. IP publik VPS (untuk alamat `cash.<IP_VPS>.sslip.io`). Agent boleh mengusulkan hasil `curl -4 -s https://api.ipify.org`, tapi pemilik yang mengonfirmasi.
+1. IP publik VPS (untuk alamat `<IP_VPS>.sslip.io`). Agent boleh mengusulkan hasil `curl -4 -s https://api.ipify.org`, tapi pemilik yang mengonfirmasi.
 2. Alamat repo (`<URL_REPO>`, repo **private**), branch `main`; pemilik menyiapkan aksesnya (deploy key, Tahap 2).
 3. Boleh membuat password database acak (tidak ditampilkan, hanya ada di `.env`)?
 4. Isi database: impor dari Mac, atau mulai kosong?
@@ -64,7 +66,7 @@ curl -s -o /dev/null -w "api.telegram.org: %{http_code}\n" --max-time 8 https://
 - SSH memakai port selain 22 (lihat baris `sshd` atau `systemd`; Ubuntu 24.04 membuka port SSH lewat systemd): di Tahap 1 izinkan **port itu** di `ufw`, bukan hanya `OpenSSH`.
 - User `cashflow` atau folder `/opt/cashflow` sudah ada (instalasi sebelumnya).
 - `api.telegram.org` gagal: bot tidak akan jalan; tanyakan pemilik.
-- `free -h` kolom *available* < 600 MB: usulkan swap 2 GB (lihat Lampiran A).
+- `free -h` kolom *available* < 600 MB: usulkan swap 2 GB (lihat Lampiran A). VPS dengan RAM 2 GB yang akan memuat ketiga app: pasang swap (Lampiran A) sebelum tahap lain, juga bila RAM masih terlihat cukup.
 
 ---
 
@@ -172,9 +174,9 @@ sudo -u cashflow .venv/bin/python -m alembic upgrade head
 sudo -u cashflow .venv/bin/python scripts/db.py apply
 ```
 
-Setelah impor: akun login sama dengan di Mac (tahap Akun Login dilewati). Cek daftar user di Tahap 3: bila ada user tes `dev`, **STOP** dan ganti password-nya dengan perintah di Tahap 3 sebelum aplikasi dibuka ke publik. Token bot dan API key terenkripsi, dan baru terbaca bila `data/secret.key` dari Mac juga dipindahkan; bila tidak, isi ulang di Setting. Setelah pemilik memastikan datanya benar, hapus `~/cashflow_full.sql.gz` di VPS.
+Setelah impor: akun login sama dengan di Mac (tahap Akun Login dilewati). Cek daftar user di Tahap 3: bila ada user tes `dev`, **STOP** dan ganti password-nya dengan perintah di Tahap 3 sebelum aplikasi dibuka ke publik. Token bot, API key AI, dan file kunci Google Sheets (bila dipakai) tidak terbaca karena `data/secret.key` dari Mac tidak dibawa. Itu wajar: pemilik mengisi ulang ketiganya di Setting (Tahap 6), dan app membuat kunci baru sendiri saat pertama disimpan. Transaksi dan data lain tetap terbaca. Setelah pemilik memastikan datanya benar, hapus `~/cashflow_full.sql.gz` di VPS.
 
-Memindahkan kunci enkripsi (opsional, **pemilik sendiri**). Di Mac:
+Memindahkan kunci enkripsi: **dilewati** kecuali pemilik meminta. Hanya berguna supaya token dan API key tidak perlu diisi ulang, dan harus sebelum ada yang disimpan di Setting VPS. Pemilik menjalankannya sendiri di Mac:
 
 ```bash
 scp data/secret.key <user_ssh>@<IP_VPS>:cashflow-secret.key
@@ -240,7 +242,7 @@ Port diambil dari `APP_PORT` di `.env` (default 8003), jadi file service tidak p
 
 ## Tahap 5: Caddy + HTTPS Gratis via sslip.io
 
-`cash.<IP_VPS>.sslip.io` otomatis mengarah ke IP VPS tanpa setting DNS, dan Caddy mengambil sertifikat Let's Encrypt sendiri. Port 80 dan 443 harus terbuka (Tahap 1).
+`<IP_VPS>.sslip.io` otomatis mengarah ke IP VPS tanpa setting DNS, dan Caddy mengambil sertifikat Let's Encrypt sendiri. Port 80 dan 443 harus terbuka (Tahap 1).
 
 ```bash
 sudo apt install -y debian-keyring debian-archive-keyring apt-transport-https
@@ -254,7 +256,7 @@ Pasang Caddyfile dengan IP publik VPS yang sudah dikonfirmasi pemilik (ganti `20
 ```bash
 IP_VPS=203.0.113.10
 BARU=/opt/cashflow/deploy/Caddyfile.example
-isi() { grep -vE '^[[:space:]]*(#|$)' "$1" | sed -E 's/^cash\.[^ ,]+ \{$/SITUS {/'; }
+isi() { grep -vE '^[[:space:]]*(#|$)' "$1" | sed -E 's/^[0-9]+(\.[0-9]+){3}\.sslip\.io \{$/SITUS {/'; }
 BAWAAN="$(dpkg-query -W -f='${Conffiles}\n' caddy | awk '$1 == "/etc/caddy/Caddyfile" {print $2}')"
 if [ ! -s "$BARU" ]; then
   echo "STOP: $BARU tidak ada; Caddyfile tidak diubah"
@@ -272,7 +274,7 @@ fi
 Isi blok di `/etc/caddy/Caddyfile`:
 
 ```caddy
-cash.203.0.113.10.sslip.io {
+203.0.113.10.sslip.io {
     encode gzip
     request_body {
         max_size 11MB
@@ -285,7 +287,7 @@ Sertifikat pertama bisa butuh beberapa puluh detik; cek dengan `sudo journalctl 
 
 > Jangan akses lewat `http://<IP_VPS>` langsung: password login lewat tanpa enkripsi, dan dengan `COOKIE_SECURE=true` cookie login tidak terkirim lewat HTTP.
 
-> Bila kelak punya domain: arahkan A-record ke IP VPS, ganti baris `cash.<IP_VPS>.sslip.io` di Caddyfile dengan nama domain, `caddy validate`, lalu `sudo systemctl reload caddy`.
+> Bila kelak punya domain: arahkan A-record ke IP VPS, ganti baris `<IP_VPS>.sslip.io` di Caddyfile dengan nama domain, `caddy validate`, lalu `sudo systemctl reload caddy`.
 
 ---
 
@@ -296,12 +298,12 @@ Sertifikat pertama bisa butuh beberapa puluh detik; cek dengan `sudo journalctl 
 ```bash
 IP_VPS=203.0.113.10   # IP yang sama dengan Tahap 5
 curl -s http://127.0.0.1:8003/api/health; echo
-curl -s -o /dev/null -w "publik /login: %{http_code}\n" "https://cash.${IP_VPS}.sslip.io/login"
+curl -s -o /dev/null -w "publik /login: %{http_code}\n" "https://${IP_VPS}.sslip.io/login"
 sudo journalctl -u cashflow -n 50 --no-pager
 sudo ufw status
 ```
 
-Harus: health `"status":"ok"` dengan `db` = true; `/login` publik `200`. Pemilik lalu membuka `https://cash.<IP_VPS>.sslip.io`, login, dan di **Setting**:
+Harus: health `"status":"ok"` dengan `db` = true; `/login` publik `200`. Pemilik lalu membuka `https://<IP_VPS>.sslip.io`, login, dan di **Setting**:
 
 1. Token bot (bot **baru** dari @BotFather), nyalakan **Bot aktif**, lalu **Simpan**. Bot di Mac harus sudah mati.
 2. Kirim `/start` ke bot, salin chat ID, **Simpan**, tekan **Tes kirim Telegram**.
@@ -423,7 +425,7 @@ Lewati bila `swapon --show` sudah menampilkan swap.
 | :--- | :--- | :--- |
 | Browser: sertifikat tidak valid / situs tidak bisa dibuka | Caddy belum dapat sertifikat (port 80/443 tertutup, IP salah di Caddyfile) | `sudo ufw status` (80 dan 443 harus ALLOW); cek IP di `/etc/caddy/Caddyfile`; `sudo journalctl -u caddy -n 50 --no-pager`. |
 | `502 Bad Gateway` | Aplikasi tidak jalan di `127.0.0.1:8003` | `sudo systemctl status cashflow --no-pager`; `curl -s http://127.0.0.1:8003/api/health`. |
-| Login / simpan Setting dibalas 403 | Membuka lewat alamat lain (mis. IP langsung) sehingga `Origin` tidak cocok | Selalu buka lewat `https://cash.<IP_VPS>.sslip.io`. |
+| Login / simpan Setting dibalas 403 | Membuka lewat alamat lain (mis. IP langsung) sehingga `Origin` tidak cocok | Selalu buka lewat `https://<IP_VPS>.sslip.io`. |
 | Login berhasil tapi langsung keluar lagi | `COOKIE_SECURE=true` tetapi akses lewat HTTP | Akses lewat HTTPS. |
 | `Can't connect to MySQL server` | MySQL mati atau host user salah | `sudo systemctl status mysql --no-pager`; `DATABASE_URL` pakai `127.0.0.1`, cocok dengan `'cashflow_user'@'127.0.0.1'`. |
 | `Access denied for user 'cashflow_user'` | Password `.env` tidak sama dengan MySQL | Ulangi blok database Tahap 2 (password baru, `.env` ditulis ulang), lalu restart cashflow. |

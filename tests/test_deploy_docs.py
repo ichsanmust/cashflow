@@ -133,9 +133,9 @@ def test_package_simulation_stops_on_upgrade(output, stop):
 
 
 DEFAULT_CADDY = ":80 {\n\troot * /usr/share/caddy\n\tfile_server\n}\n"
-OUR_CADDY = "# lama\ncash.198.51.100.7.sslip.io {\n    encode gzip\n    request_body {\n        max_size 11MB\n    }\n" \
+OUR_CADDY = "# lama\n198.51.100.7.sslip.io {\n    encode gzip\n    request_body {\n        max_size 11MB\n    }\n" \
             "    reverse_proxy 127.0.0.1:8003\n}\n"
-OTHER = "btc.198.51.100.7.sslip.io {\n    reverse_proxy 127.0.0.1:8001\n}\n"
+OTHER = "btc-ai-bot.198.51.100.7.sslip.io {\n    reverse_proxy 127.0.0.1:8001\n}\n"
 
 
 @pytest.mark.parametrize("current,written", [
@@ -162,7 +162,7 @@ dpkg-query() {{ echo " {caddyfile} $(md5sum {default} | cut -d' ' -f1)"; }}
 """
     out = subprocess.run(["bash", "-c", stubs + block], capture_output=True, text=True).stdout
     if written:
-        assert "cash.203.0.113.10.sslip.io {" in caddyfile.read_text() and "STOP" not in out
+        assert "\n203.0.113.10.sslip.io {" in caddyfile.read_text() and "STOP" not in out
         assert [b.read_text() for b in tmp_path.glob("Caddyfile.bak-*")] == ([current] if current else [])
     else:
         assert caddyfile.read_text() == current and "STOP" in out

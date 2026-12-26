@@ -5,7 +5,7 @@ Hal yang sudah dipertimbangkan tetapi belum dikerjakan. Tujuan app ini tetap: ca
 ## Berikutnya
 
 1. **Backup otomatis.** Di lokal, backup hanya ada kalau `scripts/db.py backup` dijalankan sendiri. Panduan VPS sudah memasang backup harian (simpan 14 hari). Transaksi sudah punya salinan di Google Sheets ([panduan](backup-google-sheets.md)), tetapi backup penuh database tetap perlu. Yang masih perlu diputuskan: salinan di luar VPS, supaya data tetap ada kalau VPS-nya hilang.
-2. **Pindah ke VPS.** Di lokal, bot hanya membalas selama laptop dan aplikasinya menyala. Panduannya sudah ada: [`deploy-vps-existing.md`](deploy-vps-existing.md) (satu VPS dengan dua app BTC). Sekaligus membereskan nomor 1 dan membuat app bisa dibuka dari iPhone.
+2. **Pindah ke VPS.** Di lokal, bot hanya membalas selama laptop dan aplikasinya menyala. Cashflow dipasang pertama di VPS baru, di alamat utama: [`deploy-vps.md`](deploy-vps.md). Dua app BTC menyusul di VPS yang sama. Sekaligus membereskan nomor 1 dan membuat app bisa dibuka dari iPhone.
 
 ## Kalau nanti terasa perlu
 
