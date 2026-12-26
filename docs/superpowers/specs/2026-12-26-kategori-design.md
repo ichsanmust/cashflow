@@ -1,6 +1,6 @@
 # Desain: Kategori transaksi
 
-Status: Sedang dikerjakan (mulai 2026-12-26; Task 1 selesai)
+Status: Sedang dikerjakan (mulai 2026-12-26; kode selesai, tinggal aktivasi di lokal dan isi data lama)
 Tanggal: 2026-12-26
 
 Tanda **[P]** = keputusan pemilik. Tanda **[U]** = usulan Claude yang boleh dikoreksi.
