@@ -1,6 +1,6 @@
 # Desain: Backup transaksi ke Google Sheets
 
-Status: Disetujui (2026-12-26)
+Status: Sedang dikerjakan (disetujui 2026-12-26)
 Tanggal: 2026-12-26
 
 Tanda **[P]** = keputusan pemilik. Tanda **[U]** = usulan Claude yang boleh dikoreksi.
