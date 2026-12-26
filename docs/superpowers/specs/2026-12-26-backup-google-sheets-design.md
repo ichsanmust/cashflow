@@ -1,6 +1,6 @@
 # Desain: Backup transaksi ke Google Sheets
 
-Status: Draft
+Status: Disetujui (2026-12-26)
 Tanggal: 2026-12-26
 
 Tanda **[P]** = keputusan pemilik. Tanda **[U]** = usulan Claude yang boleh dikoreksi.
@@ -65,7 +65,7 @@ Waktu                Tipe         Keterangan  Nilai      Potongan  Keterangan po
 
 ### Pergantian tahun dan link
 
-- Tahun yang punya transaksi tetapi belum punya link tidak di-backup. Setting menandainya **Belum ada link**. Dalam mode otomatis, bot mengirim satu pesan saat transaksi pertama di tahun seperti itu tercatat, setelah file kunci dan minimal satu link terisi.
+- Tahun yang punya transaksi tetapi belum punya link tidak di-backup. Setting menandainya **Belum ada link**. Dalam mode otomatis, bot mengirim satu pesan saat transaksi pertama di tahun berjalan tercatat dan tahun itu belum punya link, setelah file kunci dan minimal satu link terisi. Tahun lampau tanpa link cukup ditandai di Setting.
 - Setelah link diisi, semua transaksi tahun itu ikut pada sinkron berikutnya, termasuk yang dicatat sebelum link ada.
 - Satu file hanya untuk satu tahun: link yang sama ditolak untuk tahun lain. Bila `Semua transaksi` di file itu berisi transaksi tahun lain, sinkron tahun itu berhenti dengan pesan bahwa link-nya mungkin tertukar.
 - Mengganti link: file baru diisi lengkap, file lama dibiarkan. Isi `Diedit` dan `Dihapus` di file lama tidak dipindahkan.

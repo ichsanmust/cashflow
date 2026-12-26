@@ -49,7 +49,7 @@ Bug fix:
 | Tanggal | Topik | Spec | Plan | Status | Commit |
 |---|---|---|---|---|---|
 | 2026-12-25 | Cashflow: catat pemasukan dan pengeluaran lewat bot Telegram, resume bulanan dan tahunan di web | [specs/2026-12-25-cashflow-design.md](specs/2026-12-25-cashflow-design.md) | [plans/2026-12-25-cashflow.md](plans/2026-12-25-cashflow.md) | Selesai (2026-12-25); aktif di lokal, VPS belum | `47b4319..8ee215a` |
-| 2026-12-26 | Backup transaksi ke Google Sheets, satu arah dari app, satu file per tahun dengan tab per bulan | [specs/2026-12-26-backup-google-sheets-design.md](specs/2026-12-26-backup-google-sheets-design.md) | belum | Draft | |
+| 2026-12-26 | Backup transaksi ke Google Sheets, satu arah dari app, satu file per tahun dengan tab per bulan | [specs/2026-12-26-backup-google-sheets-design.md](specs/2026-12-26-backup-google-sheets-design.md) | [plans/2026-12-26-backup-google-sheets.md](plans/2026-12-26-backup-google-sheets.md) | Spec disetujui (2026-12-26); plan Draft | |
 
 ## Daftar bug fix
 
