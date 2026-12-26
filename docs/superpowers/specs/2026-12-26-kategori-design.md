@@ -1,6 +1,6 @@
 # Desain: Kategori transaksi
 
-Status: Sedang dikerjakan (mulai 2026-12-26; aktif di lokal, data lama dan Google Sheets selesai, tinggal coba bot Telegram)
+Status: Selesai (2026-12-26); aktif di lokal, VPS belum. Commit `2b17ef9..e05a4cd`
 Tanggal: 2026-12-26
 
 Tanda **[P]** = keputusan pemilik. Tanda **[U]** = usulan Claude yang boleh dikoreksi.
