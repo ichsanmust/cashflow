@@ -14,7 +14,7 @@ from sqlalchemy.orm import sessionmaker
 from cashflow.auth import IpLimiter, require_user
 from cashflow.db import DB_DOWN
 from cashflow.events import Hub, watch
-from cashflow.web import api, import_api, ledger_api, receipt_api, ws
+from cashflow.web import api, import_api, ledger_api, receipt_api, sheets_api, ws
 
 log = logging.getLogger(__name__)
 
@@ -118,6 +118,7 @@ def create_app(session_factory, env, poller=None, sheets=None) -> FastAPI:
     app.include_router(ledger_api.router)
     app.include_router(import_api.router)
     app.include_router(receipt_api.router)
+    app.include_router(sheets_api.router)
     app.include_router(ws.router)
     app.add_middleware(SecurityHeaders, hsts=env.cookie_secure)
     return app
