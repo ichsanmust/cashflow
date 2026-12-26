@@ -90,6 +90,11 @@ Biarkan file itu kosong. App akan membuat tab-tabnya sendiri.
 7. Klik **Sinkronkan sekarang** untuk semua tahun, atau **Sinkronkan** di baris satu tahun saja.
 8. Tunggu sampai muncul waktu sinkron terakhir di setiap tahun. Buka spreadsheet itu di Google Sheets dan pastikan tab **Semua transaksi** dan tab bulan sudah terisi.
 
+### Kolom Kategori
+
+- Semua tab punya kolom **Kategori** tepat setelah **Tipe**.
+- Mengganti nama kategori atau mengisi kategori yang kosong tidak masuk tab **Diedit**. Mengganti kategori satu transaksi yang sudah berisi masuk tab **Diedit**, seperti edit lain.
+
 ### Pilihan Sinkron otomatis
 
 - **Sinkron otomatis** menyala: app menyalin setiap perubahan transaksi sendiri, sekitar 10 detik sampai 1 menit setelah perubahan.
@@ -115,6 +120,16 @@ Bila lebih dari 10 transaksi akan hilang dari satu file, atau database kosong pa
 File tahun lalu tetap ada dan tetap diperbarui bila ada transaksi tahun itu. Tahun lalu tidak perlu dihapus.
 
 Bila tahun punya transaksi tetapi belum punya link, Setting menulis **Belum ada link**. Transaksi tahun itu belum di-backup sampai linknya diisi. Setelah link diisi, semua transaksi tahun itu ikut pada sinkron berikutnya.
+
+### Bila file dibuat sebelum ada kategori
+
+File yang dibuat sebelum fitur kategori tidak punya kolom **Kategori**, dan app menolak menulis ke file itu. Ganti file-nya dengan spreadsheet baru yang kosong:
+
+1. Buat spreadsheet kosong baru di Google Sheets (Bagian 2), lalu bagikan ke alamat akun layanan sebagai **Editor**.
+2. Di Setting, ganti link tahun itu dengan link spreadsheet baru, lalu klik **Simpan**.
+3. Klik **Sinkronkan** di baris tahun itu.
+
+File lama boleh disimpan sebagai arsip. Tidak perlu dihapus.
 
 ---
 

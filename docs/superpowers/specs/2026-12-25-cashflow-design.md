@@ -14,7 +14,7 @@ Pemilik mencatat pemasukan dan pengeluaran pribadi lewat Google Form yang tersam
 **Gagal jika:** app terasa lebih repot daripada Google Form, atau hasil baca AI yang salah tersimpan tanpa sempat dicek.
 
 ### Bukan tujuan
-- Kategori, anggaran, multi-rekening, saldo rekening, multi-pengguna, dan mata uang asing.
+- Kategori, anggaran, multi-rekening, saldo rekening, multi-pengguna, dan mata uang asing. *(Catatan 2026-12-26: kategori sudah ditambahkan, lihat [desain kategori](2026-12-26-kategori-design.md).)*
 - Sinkron ke Google Spreadsheet setelah impor awal. Diganti oleh [desain backup ke Google Sheets](2026-12-26-backup-google-sheets-design.md).
 - App native iPhone atau Shortcut (bisa ditambahkan nanti).
 

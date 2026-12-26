@@ -17,4 +17,6 @@ Hal yang sudah dipertimbangkan tetapi belum dikerjakan. Tujuan app ini tetap: ca
 
 ## Sengaja tidak ditambahkan
 
-- Kategori, anggaran, banyak dompet, target tabungan: setiap pencatatan jadi butuh keputusan tambahan. Untuk total per hal tertentu, pakai kotak cari di Transaksi.
+- Anggaran, banyak dompet, target tabungan: setiap pencatatan jadi butuh keputusan tambahan. Untuk total per hal tertentu, pakai kotak cari di Transaksi.
+
+Kategori sudah ada (Living, Playing, Saving), lihat [desain kategori](superpowers/specs/2026-12-26-kategori-design.md).
