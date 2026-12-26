@@ -99,8 +99,9 @@ def test_transactions_have_a_search_box_and_pages(client):
 
 def test_charts_start_folded(client):
     text = client.get("/").text
-    for name in ("chart-sec", "years-sec"):
-        assert f'<details class="section" id="{name}">' in text   # tanpa "open"
+    for name in ("chart-sec", "years-sec", "months-sec", "cat-sec"):
+        tag = text[text.index(f'<details class="section" id="{name}"'):]
+        assert " open" not in tag[:tag.index(">")]
 
 
 def test_home_screen_icon(anon_client):

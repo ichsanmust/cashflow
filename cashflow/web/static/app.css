@@ -432,8 +432,9 @@ details.section[open] > summary::after { transform: rotate(180deg); }
 details.section:not([open]) > summary { border-bottom: 0; }
 details.section > summary .aside { margin-left: auto; }
 /* petunjuk "ketuk ..." baru berguna setelah chart-nya terbuka */
-#chart-sec:not([open]) .aside, #years-sec:not([open]) .aside { display: none; }
-#chart-sec:not([open]) > summary::after, #years-sec:not([open]) > summary::after { margin-left: auto; }
+#chart-sec:not([open]) .aside, #years-sec:not([open]) .aside, #cat-sec:not([open]) .aside { display: none; }
+#chart-sec:not([open]) > summary::after, #years-sec:not([open]) > summary::after,
+#cat-sec:not([open]) > summary::after, #months-sec > summary::after { margin-left: auto; }
 .bot-status { margin-bottom: 12px; }
 #bot-detail { margin-bottom: 12px; }
 
