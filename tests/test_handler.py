@@ -573,7 +573,7 @@ async def test_old_card_never_lands_after_the_new_one(bot, monkeypatch):
     await bot.press(card, "d:1:cat:1")
     go, reader = await _slow_edit(bot, monkeypatch)
     tap = asyncio.create_task(bot.press(card, "d:1:save"))
-    while bot.rows(Draft)[0].status != "saved":
+    while await bot.h._db(lambda s: s.get(Draft, 1).status) != "saved":   # bergiliran dengan bot: koneksi SQLite-nya sama
         await asyncio.sleep(0.01)
     await asyncio.sleep(0.05)
     go.set()
@@ -588,7 +588,7 @@ async def test_new_mark_survives_an_older_delivery(bot, monkeypatch):
     asking = bot.tg.chat[card][0]
     go, reader = await _slow_edit(bot, monkeypatch)
     other = asyncio.create_task(bot.text("keluar 5rb parkir"))
-    while bot.rows(Draft)[0].editing:
+    while await bot.h._db(lambda s: s.get(Draft, 1).editing):
         await asyncio.sleep(0.01)
     await asyncio.sleep(0.05)
     go.set()
