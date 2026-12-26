@@ -57,6 +57,7 @@ Bug fix:
 
 | Tanggal | Bug | Catatan | Status | Commit |
 |---|---|---|---|---|
+| 2026-12-26 | Skrip widget iPhone gagal saat pertama dijalankan | [fixes/2026-12-26-widget-simpanan-kosong.md](fixes/2026-12-26-widget-simpanan-kosong.md) | Diperbaiki; belum di `main` dan belum aktif di VPS | `fa89292` |
 | 2026-12-25 | Update dan rollback di VPS tetap lanjut walaupun backup gagal | [fixes/2026-12-25-update-lanjut-saat-backup-gagal.md](fixes/2026-12-25-update-lanjut-saat-backup-gagal.md) | Aktif di lokal sejak 2026-12-25; VPS sejak 2026-12-26 | `2e0a912` |
 | 2026-12-25 | Restore backup lama membuat aplikasi gagal start | [fixes/2026-12-25-restore-backup-lama.md](fixes/2026-12-25-restore-backup-lama.md) | Aktif di lokal sejak 2026-12-25; VPS sejak 2026-12-26 | `45e4278` |
 | 2026-12-25 | Lima kekurangan kecil versi pertama: database menggantung, ketikan bot, isian form, kartu lama, memori impor | [fixes/2026-12-25-kekurangan-kecil.md](fixes/2026-12-25-kekurangan-kecil.md) | Aktif di lokal sejak 2026-12-25; VPS sejak 2026-12-26 | `3b26c97` |
