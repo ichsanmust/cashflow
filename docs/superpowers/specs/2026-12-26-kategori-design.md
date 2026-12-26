@@ -1,6 +1,6 @@
 # Desain: Kategori transaksi
 
-Status: Draft (menunggu persetujuan pemilik)
+Status: Disetujui (2026-12-26), rencana kerjanya menunggu persetujuan
 Tanggal: 2026-12-26
 
 Tanda **[P]** = keputusan pemilik. Tanda **[U]** = usulan Claude yang boleh dikoreksi.
