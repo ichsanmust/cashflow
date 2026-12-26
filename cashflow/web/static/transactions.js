@@ -11,6 +11,9 @@ const asked = query.get("month");
 const TYPES = { in: "Pemasukan", out: "Pengeluaran" };
 const view = { month: /^20\d\d-(0[1-9]|1[0-2])$/.test(asked || "") ? asked : wibNow().slice(0, 7), token: 0,
   type: TYPES[query.get("type")] ? query.get("type") : "",   // "": semua tipe
+  // cat: "" semua kategori, "none" tanpa kategori, selain itu nomor kategori
+  cat: /^(none|[1-9]\d{0,8})$/.test(query.get("category") || "") ? query.get("category") : "",
+  cats: null, catsError: null, paintCats: null,   // daftar kategori, dan penggambar pilihan di form yang terbuka
   q: "", page: 1,   // q: kata yang dicari di semua bulan; kosong: daftar satu bulan
   data: null, zone: null };   // data null: daftar belum tampil; zone: area file di form Tambah yang terbuka
 
@@ -53,6 +56,36 @@ function gone(box) {
   load();
 }
 
+// ---- kategori -----------------------------------------------------------------------------
+let catToken = 0, catLoad = null;
+
+/** Ambil daftar kategori, lalu gambar ulang filter dan pilihan di form. Tidak pernah gagal: galatnya disimpan,
+ *  dan daftar lama (bila ada) tetap dipakai. */
+function loadCats() {
+  const token = ++catToken;
+  catLoad = (async () => {
+    try {
+      const { items } = await api("/api/categories");
+      if (token !== catToken) return catLoad;   // sudah ada permintaan yang lebih baru: tunggu yang itu
+      view.cats = items;
+      view.catsError = null;
+    } catch (e) {
+      if (token !== catToken) return catLoad;
+      view.catsError = e;
+    }
+    view.paintCats?.();
+    if (view.data) paintFilter();
+  })();
+  return catLoad;
+}
+
+const catKey = (item) => (item.category_id == null ? "none" : String(item.category_id));
+const byType = (items, type) => items.filter((item) => !type || item.type === type);
+const byCat = (items, cat) => items.filter((item) => !cat || catKey(item) === cat);
+const visible = (items) => byCat(byType(items, view.type), view.cat);
+const catName = (cat) => view.cats?.find((c) => String(c.id) === cat)?.name ??
+  view.data?.items.find((item) => catKey(item) === cat)?.category;
+
 // ---- daftar -------------------------------------------------------------------------------
 function tile(label, value, cls) {
   return el("div", { class: "cyc-tile" }, el("span", { class: "cyc-tile-lbl", text: label }),
@@ -76,6 +109,7 @@ function row(item, fresh) {
   return el("tr", { class: fresh && "fresh" },
     el("td", { class: "desc" }, item.description,
       item.ai && infoIcon(`token AI ${item.description}`, tokenText(item.ai)), extra && el("span", { class: "sub", text: extra })),
+    el("td", { class: item.category ? "cat" : "cat muted", text: item.category || "Tanpa kategori" }),
     el("td", { class: "muted num", text: when(item.occurred_at) }),
     el("td", { class: "r amount" },
       el("span", { class: "label", text: income ? "Pemasukan" : "Pengeluaran" }),
@@ -87,23 +121,49 @@ function row(item, fresh) {
                      onclick: () => confirmDelete(item) })));
 }
 
-/** Tombol Semua / Pemasukan / Pengeluaran, dengan jumlah transaksinya bila daftar sudah ada. */
+/** Tombol tipe dan kategori, dengan jumlah transaksinya bila daftar sudah ada. Jumlah di satu baris mengikuti
+ *  pilihan di baris lainnya. */
 function paintFilter() {
+  const items = view.data?.items;
   for (const pill of $("filter").children) {
     const type = pill.dataset.type;
-    const count = view.data?.items.filter((item) => !type || item.type === type).length;
+    const count = items && byCat(byType(items, type), view.cat).length;
     pill.textContent = (TYPES[type] || "Semua") + (count === undefined ? "" : ` ${amountText(count)}`);
     pill.classList.toggle("on", type === view.type);
     pill.setAttribute("aria-pressed", String(type === view.type));
   }
+  paintCatFilter();
+}
+
+function paintCatFilter() {
+  const box = $("cat-filter");
+  const items = view.data?.items;
+  box.hidden = !items?.length;
+  if (box.hidden) return box.replaceChildren();
+  const typed = byType(items, view.type);
+  // yang aktif selalu tampil; yang nonaktif hanya bila ada isinya atau sedang dipilih
+  const known = new Map((view.cats || []).map((c) => [String(c.id), { name: c.name, active: c.active }]));
+  for (const item of items) {
+    if (item.category_id != null && !known.has(catKey(item))) known.set(catKey(item), { name: item.category, active: false });
+  }
+  known.set("none", { name: "Tanpa kategori", active: false });
+  const options = [["", "Semua"], ...[...known]
+    .filter(([key, c]) => c.active || key === view.cat || byCat(typed, key).length)
+    .map(([key, c]) => [key, c.name])];
+  const focused = box.contains(document.activeElement) ? document.activeElement.dataset.cat : null;
+  box.replaceChildren(...options.map(([key, name]) => el("button", {
+    class: key === view.cat ? "pill on" : "pill", type: "button", "data-cat": key, "aria-pressed": String(key === view.cat),
+    text: `${name} ${amountText(byCat(typed, key).length)}`, onclick: () => setFilter({ cat: key }) })));
+  if (focused !== null) [...box.children].find((b) => b.dataset.cat === focused)?.focus();
 }
 
 function remember() {
-  history.replaceState(null, "", `/transactions?month=${view.month}${view.type && `&type=${view.type}`}`);
+  history.replaceState(null, "", `/transactions?month=${view.month}${view.type && `&type=${view.type}`}` +
+    `${view.cat && `&category=${view.cat}`}`);
 }
 
-function setType(type) {
-  view.type = type;
+function setFilter(change) {
+  Object.assign(view, change);
   view.page = 1;
   remember();
   if (view.data) render(view.data);
@@ -142,18 +202,24 @@ function turn(step) {
 function render(data, known = null) {
   $("totals").replaceChildren(el("div", { class: "cyc-tiles tx-tiles" }, tile("Masuk", data.totals.in, ""),
     tile("Keluar", data.totals.out, ""), tile("Sisa", data.totals.net, signClass(data.totals.net))));
+  // nomor kategori di alamat yang tidak dikenal sama dengan Semua
+  if (view.cat && view.cat !== "none" && view.cats && catName(view.cat) === undefined) {
+    view.cat = "";
+    remember();
+  }
   paintFilter();
   paintFound(data);
-  const items = data.items.filter((item) => !view.type || item.type === view.type);
+  const items = visible(data.items);
   const shown = pageOf(items);
   if (!items.length) {
-    const what = view.type ? TYPES[view.type].toLowerCase() : "transaksi";
+    const what = (view.type ? TYPES[view.type].toLowerCase() : "transaksi") +
+      (!view.cat ? "" : view.cat === "none" ? " tanpa kategori" : ` berkategori ${catName(view.cat) ?? "itu"}`);
     $("list").replaceChildren(el("div", { class: "empty", text: view.q ? `Tidak ada ${what} yang cocok.` : `Belum ada ${what} di ${monthName(data.month)}.` }));
     return;
   }
-  $("list").replaceChildren(el("table", { class: "table-blocks tx-table" },
-    el("thead", {}, el("tr", {}, ["Keterangan", "Waktu", "Total", ""].map((h, i) =>
-      el("th", { class: i > 1 ? "r" : "", text: h })))),
+  $("list").replaceChildren(el("table", { class: "table-blocks tx-table tx-list" },
+    el("thead", {}, el("tr", {}, ["Keterangan", "Kategori", "Waktu", "Total", ""].map((h, i) =>
+      el("th", { class: i > 2 ? "r" : "", text: h })))),
     el("tbody", {}, shown.map((item) => row(item, known && !known.has(JSON.stringify(item)))))));
 }
 
@@ -186,10 +252,10 @@ async function load(savedId = null) {
   $("pager").hidden = true;
   $("list").replaceChildren(loading());
   try {
-    const data = await fetchList();
+    const [data] = await Promise.all([fetchList(), view.cats || loadCats()]);
     if (token !== view.token) return;
     view.data = data;
-    const at = data.items.filter((item) => !view.type || item.type === view.type).findIndex((item) => item.id === savedId);
+    const at = visible(data.items).findIndex((item) => item.id === savedId);
     if (at >= 0) view.page = Math.floor(at / PAGE_SIZE) + 1;
     render(data);
   } catch (e) {
@@ -233,6 +299,8 @@ const FILE_HINT = "JPG, PNG, WebP, atau PDF, maksimal 10 MB. Dibaca AI, tidak di
 /** `saved`: isian yang belum disimpan saat halaman terpaksa ditinggalkan (lihat keep). */
 function openForm(item, saved = null) {
   let type = item ? item.type : "out";
+  // tanpa pilihan awal; transaksi lama yang kosong boleh tetap kosong
+  let category = item?.category_id ?? null;
   const at = field("f-at", "Waktu (WIB)", { type: "datetime-local", min: "2000-01-01T00:00", max: "2099-12-31T23:59" });
   const desc = field("f-desc", "Keterangan", { type: "text", maxlength: "255" });
   // tanpa maxlength: tempelan yang kepanjangan tidak boleh terpotong menjadi angka lain yang sah
@@ -258,6 +326,33 @@ function openForm(item, saved = null) {
                      picked = !readOnce;   // pilihan untuk file sebelumnya tidak berlaku untuk file baru
                      refresh();
                    } }));
+
+  // ---- kategori
+  const catBox = el("div", { class: "cat-pills", role: "group", "aria-labelledby": "f-cat-label" });
+  function paintCats() {
+    if (!view.cats) {
+      if (view.catsError) loadError(catBox, view.catsError, () => { view.catsError = null; paintCats(); loadCats(); });
+      else catBox.replaceChildren(loading("Memuat kategori…"));
+      return;
+    }
+    // yang nonaktif hanya tampil bila memang milik transaksi yang diedit
+    const options = view.cats.filter((c) => c.active || c.id === item?.category_id);
+    if (category !== null && !options.some((c) => c.id === category)) {
+      category = null;
+      if (ready) keep();
+    }
+    const focused = catBox.contains(document.activeElement) ? document.activeElement.dataset.cat : null;
+    catBox.replaceChildren(...options.map((c) => el("button", {
+      class: c.id === category ? "pill on" : "pill", type: "button", "data-cat": c.id,
+      "aria-pressed": String(c.id === category), text: c.active ? c.name : `${c.name} (nonaktif)`,
+      onclick: () => {
+        category = c.id;
+        err.textContent = "";
+        paintCats();
+        keep();
+      } })));
+    if (focused !== null) [...catBox.children].find((b) => b.dataset.cat === focused)?.focus();
+  }
 
   // ---- isi dari file (hanya saat menambah): AI mengisi form, pemilik yang menyimpan
   let sourceHash = null, reading = null, printed = null, picked = false, readOnce = false, senderFee = null, hints = [];
@@ -364,7 +459,7 @@ function openForm(item, saved = null) {
     }, 300);
   }
 
-  const keep = () => kept.set({ item, type, sourceHash, printed, senderFee, hints, readOnce, picked, saved_at: Date.now(),
+  const keep = () => kept.set({ item, type, category_id: category, sourceHash, printed, senderFee, hints, readOnce, picked, saved_at: Date.now(),
     auto: Object.entries(boxes).filter(([, f]) => auto.has(f)).map(([k, f]) => [k, auto.get(f)]),
     values: Object.fromEntries(Object.entries(boxes).map(([k, f]) => [k, f.input.value])) });
 
@@ -392,6 +487,7 @@ function openForm(item, saved = null) {
   let ready = false;   // form yang baru dibuka belum berisi apa pun yang perlu dijaga
   if (saved) {
     ({ type, sourceHash, printed, senderFee, hints, readOnce, picked } = saved);
+    if (saved.category_id !== undefined) category = saved.category_id;   // simpanan lama belum punya kategori
     for (const [k, f] of Object.entries(boxes)) f.input.value = saved.values[k];
     for (const [k, value] of saved.auto) auto.set(boxes[k], value);
   }
@@ -423,6 +519,10 @@ function openForm(item, saved = null) {
       err.textContent = "Pilih Pengeluaran atau Pemasukan dulu.";
       return;
     }
+    if (category === null && (!item || item.category_id != null)) {
+      err.textContent = view.cats ? "Kategori wajib dipilih" : "Daftar kategori belum termuat. Coba lagi dulu.";
+      return;
+    }
     err.textContent = "";
     busy(save, "Menyimpan…", async () => {
       cancel.disabled = true;
@@ -430,11 +530,12 @@ function openForm(item, saved = null) {
       try {
         const saved = await send(item ? `/api/transactions/${item.id}` : "/api/transactions", {
           method: item ? "PUT" : "POST",
-          body: { type, occurred_at: at.input.value.slice(0, 16), description: desc.input.value, amount: a,
+          body: { type, category_id: category, occurred_at: at.input.value.slice(0, 16), description: desc.input.value, amount: a,
                   deduction: d, deduction_note: note.input.value, ...(sourceHash && { source_hash: sourceHash }) },
         });
         box.close();
         if (saved.type !== view.type) view.type = "";   // jangan sampai yang baru disimpan tersaring
+        if (view.cat && catKey(saved) !== view.cat) view.cat = "";
         if (item && view.q) {   // hasil pencariannya tetap terbuka
           remember();
           return load(saved.id);
@@ -444,11 +545,12 @@ function openForm(item, saved = null) {
         if (e.status === 404) return gone(box);
         if (!unsure(e)) {
           err.textContent = errorText(e);
+          if (e.status === 422) loadCats();   // kategorinya bisa baru dinonaktifkan atau dihapus
           return;
         }
         err.textContent = "Koneksi terputus atau server tidak menjawab. Transaksi mungkin sudah tersimpan: " +
           "periksa daftar dulu sebelum mencoba lagi.";
-        view.type = "";
+        view.type = view.cat = "";
         remember();
         if (at.input.value) go(at.input.value.slice(0, 7));   // bulan tempat transaksi itu akan muncul
         else load();
@@ -462,6 +564,7 @@ function openForm(item, saved = null) {
   const title = item ? "Ubah transaksi" : "Tambah transaksi";
   const fields = el("div", { class: "tx-fields" },
     el("div", { class: "type-pills", role: "group", "aria-label": "Tipe" }, pills),
+    el("div", { class: "field" }, el("span", { class: "cat-label", id: "f-cat-label", text: "Kategori" }), catBox),
     at.node, desc.node, amount.node, deduction.node, note.node,
     el("div", { class: "kv tx-total" }, el("span", { class: "k", text: "Total" }), sum), twin);
   const form = el("form", { novalidate: true, onsubmit: submit },
@@ -471,14 +574,17 @@ function openForm(item, saved = null) {
       zone?.node, fields, err),
     el("div", { class: "modal-actions" }, cancel, save));
   refresh();
+  paintCats();
   ready = true;
+  view.paintCats = paintCats;
+  if (!view.cats) loadCats();
   const box = openDialog("tx-modal", title, form);
   view.zone = zone;
   box.addEventListener("close", () => {
     clearTimeout(checking);
     checked = null;   // jawaban yang masih di jalan tidak boleh menyimpan ulang isian form ini
     reading?.abort();
-    view.zone = null;
+    view.zone = view.paintCats = null;
     kept.drop();
   });
   return zone;
@@ -514,7 +620,7 @@ function confirmDelete(item) {
 }
 
 $("add").addEventListener("click", () => openForm(null));
-for (const pill of $("filter").children) pill.addEventListener("click", () => setType(pill.dataset.type));
+for (const pill of $("filter").children) pill.addEventListener("click", () => setFilter({ type: pill.dataset.type }));
 let typing = 0;
 function find() {
   clearTimeout(typing);
@@ -542,8 +648,7 @@ $("next").addEventListener("click", () => go(shift(view.month, 1)));
 catchFiles({ zone: () => view.zone, open: () => openForm(null) });
 
 onPrivacy(() => { if (view.data) render(view.data); });
-live("transactions", () => refresh());
-live("sync", () => refresh());
+for (const type of ["transactions", "sync"]) live(type, () => { refresh(); loadCats(); });
 initShell();
 load();
 

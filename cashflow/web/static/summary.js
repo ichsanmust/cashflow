@@ -1,4 +1,4 @@
-// Resume: total setahun, chart per bulan dan per tahun, tabel bulan yang punya data, dan export CSV.
+// Resume: total setahun, chart per bulan dan per tahun, tabel bulan yang punya data, per kategori, dan export CSV.
 import { amountText } from "/static/money.js";
 import { drawChart, hideTips } from "/static/charts.js";
 import { isHidden, onPrivacy, percent, rp, rpShort, signClass } from "/static/privacy.js";
@@ -7,7 +7,8 @@ import { api, busy, download, el, errorText, initShell, live, loadError, loading
 const $ = (id) => document.getElementById(id);
 const thisYear = Number(wibNow().slice(0, 4));
 const asked = new URLSearchParams(location.search).get("year");
-const view = { year: /^20\d\d$/.test(asked || "") ? Number(asked) : thisYear, data: null, token: 0 };   // data null: angka belum tampil
+const view = { year: /^20\d\d$/.test(asked || "") ? Number(asked) : thisYear, data: null, token: 0,   // data null: angka belum tampil
+  catType: "out" };   // tipe yang tampil di Per kategori; pemasukan dan pengeluaran tidak pernah dijumlahkan
 
 // ---- chart --------------------------------------------------------------------------------
 const lines = new Set(["in", "out", "net"]);   // garis yang tampil di chart performa
@@ -44,6 +45,44 @@ function monthRow(year, m) {
     el("td", { class: "r num", text: rpShort(m.out) }),
     el("td", { class: `r num ${signClass(m.net)}`, text: rpShort(m.net) }),
     el("td", { class: "r muted go", text: "›", "aria-hidden": "true" }));
+}
+
+/** Total setahun per kategori, lalu bulan x kategori. Hanya kategori yang ada nilainya untuk tipe yang dipilih. */
+function renderCategories() {
+  const d = view.data;
+  const type = view.catType;
+  const months = d.months.filter((m) => m.count > 0).map((m) => m.month).reverse();
+  $("cat-sec").hidden = !months.length || !d.categories?.length;
+  if ($("cat-sec").hidden) return;
+  for (const pill of $("cat-type").children) {
+    const on = pill.dataset.type === type;
+    pill.classList.toggle("on", on);
+    pill.setAttribute("aria-pressed", String(on));
+  }
+  const cats = d.categories.map((c) => ({ ...c, sum: c[type].reduce((a, b) => a + b, 0) })).filter((c) => c.sum);
+  if (!cats.length) {
+    $("cat-totals").replaceChildren(el("div", { class: "empty",
+      text: `Belum ada ${type === "in" ? "pemasukan" : "pengeluaran"} di ${d.year}.` }));
+    $("cat-months").replaceChildren();
+    return;
+  }
+  $("cat-totals").replaceChildren(el("div", { class: "cyc-tiles cat-tiles" }, cats.map((c) => tile(c.name, c.sum, ""))));
+  const cell = (c, month) => {
+    const href = `/transactions?month=${d.year}-${String(month).padStart(2, "0")}&type=${type}&category=${c.id ?? "none"}`;
+    const text = rpShort(c[type][month - 1]);
+    return el("td", { class: "r num" }, el("a", { href, text, "aria-label": `${c.name}, ${MONTHS[month - 1]}: ${text}` }));
+  };
+  const focused = $("cat-months").querySelector("a:focus")?.getAttribute("href");
+  const left = $("cat-months").scrollLeft;
+  $("cat-months").replaceChildren(el("table", { class: "cat-grid" },
+    el("thead", {}, el("tr", {}, el("th", { scope: "col", text: "Bulan" }),
+      cats.map((c) => el("th", { class: "r", scope: "col" }, el("span", { text: c.name }))))),
+    el("tbody", {}, months.map((month) => el("tr", {}, el("th", { scope: "row", text: MONTHS[month - 1] }),
+      cats.map((c) => cell(c, month))))),
+    el("tfoot", {}, el("tr", {}, el("th", { scope: "row", text: "Total" }),
+      cats.map((c) => el("td", { class: "r num", text: rpShort(c.sum) }))))));
+  $("cat-months").scrollLeft = left;
+  if (focused) [...$("cat-months").querySelectorAll("a")].find((a) => a.getAttribute("href") === focused)?.focus();
 }
 
 /** "12% lebih banyak dari bulan lalu"; pembandingnya bulan lalu sampai tanggal yang sama. */
@@ -111,6 +150,7 @@ function render() {
     el("thead", {}, el("tr", {}, ["Bulan", "Masuk", "Keluar", "Sisa", ""].map((h, i) =>
       el("th", { class: i ? "r" : "", text: h })))),
     el("tbody", {}, rows.map((m) => monthRow(d.year, m)))));
+  renderCategories();
   renderAi(d.ai);
   renderCharts();
 }
@@ -134,7 +174,7 @@ async function load() {
   // angka tahun sebelumnya tidak boleh tampil di bawah tahun yang baru dipilih
   view.data = null;
   hideTips();
-  $("ai-sec").hidden = $("export").hidden = true;
+  $("ai-sec").hidden = $("cat-sec").hidden = $("export").hidden = true;
   $("export-msg").textContent = "";
   $("chart-sec").hidden = $("months-sec").hidden = false;
   $("totals").replaceChildren(loading());
@@ -175,6 +215,12 @@ $("export").addEventListener("click", () => busy($("export"), "Mengekspor…", a
     $("export-msg").textContent = `Export gagal. ${errorText(e)}`;
   }
 }));
+for (const pill of $("cat-type").children) {
+  pill.addEventListener("click", () => {
+    view.catType = pill.dataset.type;
+    if (view.data) renderCategories();
+  });
+}
 for (const btn of $("years-lines").children) {
   btn.addEventListener("click", () => {
     if (!lines.delete(btn.dataset.line)) lines.add(btn.dataset.line);

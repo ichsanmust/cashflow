@@ -122,3 +122,15 @@ def test_import_form_offers_every_column_the_server_knows():
     js = (STATIC / "settings.js").read_text()
     fields = js[js.index("const IMPORT_FIELDS"):js.index("const ORDERS")]
     assert re.findall(r'\["(\w+)",', fields) == list(importer.FIELDS)
+
+
+def test_categories_show_in_the_form_list_filter_and_summary(client):
+    listing = client.get("/transactions?month=2026-12&category=none").text
+    assert 'id="cat-filter"' in listing
+    summary = client.get("/").text
+    assert summary.index('id="months-sec"') < summary.index('id="cat-sec"')
+    for name in ("cat-type", "cat-totals", "cat-months"):
+        assert f'id="{name}"' in summary
+    js = (STATIC / "transactions.js").read_text()
+    assert '"/api/categories"' in js and "category_id: category" in js and "&category=" in js
+    assert "&category=" in (STATIC / "summary.js").read_text()   # nama parameter yang sama dengan halaman Transaksi

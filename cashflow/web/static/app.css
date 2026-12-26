@@ -797,6 +797,29 @@ body.modal-open { overflow: hidden; }
   .ledger .section-head select { min-height: 44px; }
 }
 
+/* ---- kategori: filter, pilihan di form, dan Per kategori di Resume ---- */
+@media (min-width: 768px) { .tx-list th:nth-child(2) { width: 14%; } }
+.cat-filter .pill, .cat-pills .pill { max-width: 100%; height: auto; padding-top: 4px; padding-bottom: 4px; white-space: normal; overflow-wrap: anywhere; text-align: center; }
+.type-filter.cat-filter .pill { white-space: normal; }
+.cat-label { color: var(--text-soft); font-size: var(--fs-sm); font-weight: 500; }
+.cat-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.cat-pills > .table-loading { padding: 6px 0; }
+.cat-pills > .load-error { padding: 0; }
+.cat-tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.cat-tiles .cyc-tile { align-content: space-between; }
+.cat-tiles .cyc-tile-lbl, .cat-tiles .cyc-tile-main { overflow-wrap: anywhere; white-space: normal; }
+/* bulan x kategori digulir di wadahnya sendiri, kolom bulan tetap terlihat */
+.cat-wrap { overflow-x: auto; }
+.cat-grid th, .cat-grid td { padding: 10px 12px; white-space: nowrap; }
+.cat-grid th:first-child, .cat-grid td:first-child { position: sticky; left: 0; z-index: 1; padding-left: 16px; background: var(--card); }
+.cat-grid thead th { vertical-align: bottom; }
+.cat-grid thead th.r span { display: inline-block; width: max-content; max-width: 11em; text-transform: none; white-space: normal; overflow-wrap: anywhere; }
+.cat-grid tbody th, .cat-grid tfoot th { color: var(--text); font-size: var(--fs-base); font-weight: 400; letter-spacing: 0; text-transform: none; }
+.cat-grid tbody tr:last-child th, .cat-grid tbody tr:last-child td { border-bottom: 1px solid var(--line); }
+.cat-grid tfoot th, .cat-grid tfoot td { border-bottom: 0; font-weight: 700; }
+.cat-grid a { display: block; }
+@media (hover: none) and (pointer: coarse) { .cat-grid td { padding-top: 12px; padding-bottom: 12px; } }
+
 dialog.modal.tx-modal { overflow-y: auto; overscroll-behavior: contain; }
 .modal-title { overflow-wrap: anywhere; }
 .confirm-modal .modal-text { overflow-wrap: anywhere; }
