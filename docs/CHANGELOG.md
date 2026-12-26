@@ -29,7 +29,7 @@ git log --oneline -- cashflow/auth.py
 
 ### Fitur
 
-- `2b17ef9..e05a4cd` Kategori transaksi (awalnya Living, Playing, Saving) yang dikelola di Setting: wajib untuk transaksi baru di web dan bot, dengan kolom dan filter di Transaksi, total per bulan di Resume, serta ikut di export, impor, template impor, dan Google Sheets. Detail: [spec](superpowers/specs/2026-12-26-kategori-design.md). Deploy: belum
+- `2b17ef9..e05a4cd` Kategori transaksi (awalnya Living, Playing, Saving) yang dikelola di Setting: wajib untuk transaksi baru di web dan bot, dengan kolom dan filter di Transaksi, total per bulan di Resume, serta ikut di export, impor, template impor, dan Google Sheets. Detail: [spec](superpowers/specs/2026-12-26-kategori-design.md). Deploy: lokal sejak 2026-12-26; VPS belum
 - `21f5ff2` Daftar tahun di Setting → Backup ke Google Sheets menjadi tabel ringkas, dan tiap tahun punya tombol **Sinkronkan** sendiri. Detail: [panduan](backup-google-sheets.md). Deploy: lokal sejak 2026-12-26; VPS belum
 - `16a285a..b5f5372` Backup transaksi ke Google Sheets, satu file per tahun dengan tab per bulan, sinkron otomatis atau lewat tombol di Setting. Sudah dicoba dengan Google sungguhan memakai data 2024. Detail: [panduan](backup-google-sheets.md). Deploy: lokal sejak 2026-12-26; VPS belum
 

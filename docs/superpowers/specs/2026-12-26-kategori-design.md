@@ -1,6 +1,6 @@
 # Desain: Kategori transaksi
 
-Status: Sedang dikerjakan (mulai 2026-12-26; kode selesai, tinggal aktivasi di lokal dan isi data lama)
+Status: Sedang dikerjakan (mulai 2026-12-26; aktif di lokal, data lama dan Google Sheets selesai, tinggal coba bot Telegram)
 Tanggal: 2026-12-26
 
 Tanda **[P]** = keputusan pemilik. Tanda **[U]** = usulan Claude yang boleh dikoreksi.
