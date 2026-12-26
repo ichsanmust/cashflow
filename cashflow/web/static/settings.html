@@ -75,9 +75,29 @@
         </form>
       </section>
 
+      <details class="section" id="categories-box">
+        <summary class="section-head"><h3>Kategori</h3><span class="aside" id="cat-sum">Memuat&hellip;</span></summary>
+        <div class="sec-body">
+          <div id="cat-list"><div class="table-loading"><span class="spinner" aria-hidden="true"></span><span>Memuat&hellip;</span></div></div>
+          <p class="note" id="cat-msg" role="status"></p>
+          <form id="category-form" novalidate>
+            <div class="field">
+              <label for="cat-name">Nama kategori baru</label>
+              <input id="cat-name" type="text" autocomplete="off">
+              <p class="error" id="cat-add-error" role="alert"></p>
+            </div>
+            <button class="btn" type="submit" id="cat-add">Tambah</button>
+          </form>
+        </div>
+      </details>
+
       <details class="section" id="import-box">
         <summary class="section-head"><h3>Impor data lama</h3><span class="aside">Excel atau CSV</span></summary>
         <form class="sec-body" id="import-form" novalidate>
+          <div class="actions import-template">
+            <button class="btn" type="button" id="import-template">Download template</button>
+            <p class="error" id="template-error" role="alert"></p>
+          </div>
           <div id="import-zone"></div>
           <p class="note" id="import-msg" role="status"></p>
           <div id="import-preview" hidden>

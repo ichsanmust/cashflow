@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from cashflow import importer
 from cashflow.web import import_api
 
 STATIC = Path(__file__).resolve().parents[1] / "cashflow" / "web" / "static"
@@ -28,7 +29,7 @@ def test_pages_need_login(anon_client, url):
 
 
 @pytest.mark.parametrize("name", ["summary.js", "transactions.js", "money.js", "settings.js", "info.js", "privacy.js", "charts.js",
-                                  "sheets.js"])
+                                  "sheets.js", "categories.js"])
 def test_scripts_never_use_inner_html(name):
     assert "innerHTML" not in (STATIC / name).read_text()
 
@@ -106,3 +107,18 @@ def test_home_screen_icon(anon_client):
     assert 'rel="apple-touch-icon" href="/static/apple-touch-icon.png"' in anon_client.get("/login").text
     r = anon_client.get("/static/apple-touch-icon.png")   # iPhone mengambilnya tanpa login
     assert r.status_code == 200 and r.content[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_settings_page_manages_categories_above_import(client):
+    text = client.get("/settings").text
+    assert text.index('<details class="section" id="categories-box">') < text.index('id="import-box"')
+    for name in ("cat-list", "category-form", "cat-name", "cat-add", "import-template"):
+        assert f'id="{name}"' in text
+    assert client.get("/static/categories.js").status_code == 200
+    assert 'from "/static/categories.js"' in (STATIC / "settings.js").read_text()
+
+
+def test_import_form_offers_every_column_the_server_knows():
+    js = (STATIC / "settings.js").read_text()
+    fields = js[js.index("const IMPORT_FIELDS"):js.index("const ORDERS")]
+    assert re.findall(r'\["(\w+)",', fields) == list(importer.FIELDS)

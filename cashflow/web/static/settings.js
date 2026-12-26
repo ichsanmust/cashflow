@@ -1,10 +1,11 @@
-// Setting: Telegram, koneksi AI, impor CSV, dan ganti password. Backup ke Google Sheets ada di sheets.js.
+// Setting: Telegram, koneksi AI, impor CSV, dan ganti password. Backup ke Google Sheets ada di sheets.js, kategori di categories.js.
 // Token, chat ID, dan API key tidak pernah dikirim server: kolomnya selalu kosong, kosong = tidak diubah.
+import { initCategories } from "/static/categories.js";
 import { infoIcon } from "/static/info.js";
 import { onPrivacy, rp } from "/static/privacy.js";
 import { catchFiles, dropzone, progressBar } from "/static/dropzone.js";
 import { clearErrors, errorSlot, initSheets, refreshSheets, say, showFieldError, when } from "/static/sheets.js";
-import { api, busy, el, errorText, initShell, live, loadError, upload } from "/static/shell.js";
+import { api, busy, download, el, errorText, initShell, live, loadError, upload } from "/static/shell.js";
 
 const $ = (id) => document.getElementById(id);
 const view = { saved: null };
@@ -338,8 +339,9 @@ async function refreshStatus() {
 }
 
 // ---- impor ------------------------------------------------------------------------------------
-const IMPORT_FIELDS = [["time", "Waktu"], ["type", "Tipe"], ["description", "Keterangan"], ["amount", "Nilai"],
-  ["deduction", "Potongan / admin (opsional)"], ["deduction_note", "Keterangan potongan (opsional)"]];
+const IMPORT_FIELDS = [["time", "Waktu"], ["type", "Tipe"], ["category", "Kategori (opsional)"],
+  ["description", "Keterangan"],
+  ["amount", "Nilai"], ["deduction", "Potongan / admin (opsional)"], ["deduction_note", "Keterangan potongan (opsional)"]];
 const ORDERS = [["dmy", "hari/bulan (25/12/2026)"], ["mdy", "bulan/hari (12/25/2026)"]];
 // chosen: urutan tanggal yang dipilih pemilik; selama kosong, server menebak dari kolom waktu yang dipakai
 const imp = { file: null, columns: null, order: null, chosen: null, sheet: null, ready: 0, sending: null };
@@ -408,6 +410,7 @@ function sampleRow(item) {
     : "";
   return el("tr", {},
     el("td", { class: "desc" }, item.description, extra && el("span", { class: "sub", text: extra })),
+    el("td", { class: item.category ? "cat" : "cat muted", text: item.category || "Tanpa kategori" }),
     el("td", { class: "muted num", text: when(item.occurred_at) }),
     el("td", { class: "r amount" },
       el("span", { class: "label", text: income ? "Pemasukan" : "Pengeluaran" }),
@@ -438,7 +441,7 @@ function paintResult(data) {
       [["Masuk", data.totals.in], ["Keluar", data.totals.out], ["Sisa", data.totals.net]].flatMap(([k, v]) =>
         [el("span", { class: "k", text: `${k} (yang siap)` }), el("span", { class: "v num", text: rp(v) })])));
     parts.push(el("p", { class: "label", text: `Contoh ${data.sample.length} baris pertama yang siap` }),
-      table([["Keterangan", ""], ["Waktu", ""], ["Total", "r"]], data.sample.map(sampleRow)));
+      table([["Keterangan", ""], ["Kategori", ""], ["Waktu", ""], ["Total", "r"]], data.sample.map(sampleRow)));
   }
   if (data.bad.length) {
     const shown = data.bad.length < data.bad_count ? ` (menampilkan ${data.bad.length} dari ${data.bad_count})` : "";
@@ -522,6 +525,18 @@ async function commit(ev) {
     `${done.bad_count} baris bermasalah dilewati.`);
 }
 
+async function downloadTemplate() {
+  const err = $("template-error");
+  err.textContent = "";
+  await busy($("import-template"), "Mengunduh…", async () => {
+    try {
+      await download("/api/import/template", "template-impor-cashflow.xlsx");
+    } catch (e) {
+      err.textContent = `Gagal mengunduh template. ${errorText(e)}`;
+    }
+  });
+}
+
 // ---- password ---------------------------------------------------------------------------------
 async function changePassword(ev) {
   ev.preventDefault();
@@ -551,6 +566,7 @@ form.addEventListener("submit", save);
 for (const key of Object.keys(SECRETS)) form.elements[`clear_${key}`].addEventListener("change", () => view.saved && paintSecret(key));
 $("test-telegram").addEventListener("click", testTelegram);
 $("ai-add").addEventListener("click", () => editAi(null));
+$("import-template").addEventListener("click", downloadTemplate);
 $("import-zone").append(importZone.node);
 $("commit-bar").append(commitBar.node);
 catchFiles({ zone: () => importZone });
@@ -558,6 +574,7 @@ $("import-form").addEventListener("submit", commit);
 $("password-form").addEventListener("submit", changePassword);
 
 initSheets();
+initCategories({ openDialog, confirmDialog });
 live("bot", paintStatus);
 live("sync", refreshStatus);
 for (const type of ["sheets", "transactions", "sync"]) live(type, refreshSheets);

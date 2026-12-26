@@ -503,6 +503,34 @@ details.section > summary .aside { margin-left: auto; }
 .settings .side-col .actions { flex-direction: column; align-items: stretch; gap: 8px; }
 .settings .side-col .actions .btn { width: 100%; }
 
+/* ---- setting: kategori (categories.js) dan template impor ---- */
+.cat-table { font-size: var(--fs-sm); }
+.cat-table th, .cat-table td { padding: 8px 12px 8px 0; }
+.cat-table th:last-child, .cat-table td:last-child { padding-right: 0; }
+.cat-table tbody th { width: 100%; color: var(--text); font-size: var(--fs-sm); font-weight: 600; letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; }
+.cat-table tbody tr:last-child th { border-bottom: 0; }
+.cat-name + .st-badge { margin-left: 8px; }
+.cat-btns div { display: flex; justify-content: flex-end; gap: 6px; }
+.cat-btns .btn { min-height: 34px; padding: 0 12px; font-size: var(--fs-xs); white-space: nowrap; }
+#cat-list { margin-bottom: 12px; }
+#cat-msg { margin: 0 0 12px; }
+#cat-msg:empty { display: none; }
+.import-template { margin-bottom: 12px; }
+.import-template .error:empty { display: none; }
+@media (max-width: 767px) {   /* nama dan jumlah di baris pertama, tombol di bawahnya */
+  .cat-table, .cat-table tbody { display: block; }
+  .cat-table thead { display: none; }
+  .cat-table tbody tr { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .cat-table tbody tr:last-child { border-bottom: 0; }
+  .cat-table tbody th, .cat-table tbody td { padding: 0; border: 0; }
+  .cat-table tbody th { flex: 1 1 0; width: auto; min-width: 0; }
+  .cat-table .cat-count { color: var(--muted); font-size: var(--fs-xs); }
+  .cat-count::after { content: " transaksi"; }
+  .cat-table .cat-btns { flex: 0 0 100%; }
+  .cat-btns .btn { flex: 1 1 auto; min-height: 44px; }
+}
+.tx-table .cat { overflow-wrap: anywhere; min-width: 0; }
+
 /* ---- setting: backup ke Google Sheets (sheets.js) ---- */
 .field input[type="file"] { width: 100%; min-width: 0; font-size: var(--fs-sm); cursor: pointer; }
 .field input[type="file"]::file-selector-button {
