@@ -64,6 +64,7 @@ Token bot dan API key disimpan terenkripsi dengan kunci `data/secret.key`. Backu
 - Lokal di macOS (manual atau layanan launchd): [`docs/deploy-local.md`](docs/deploy-local.md)
 - VPS baru (kosong, MySQL, Caddy, HTTPS via sslip.io, systemd): [`docs/deploy-vps.md`](docs/deploy-vps.md)
 - VPS yang sudah menjalankan app lain (btc-ai-bot, btc-trade-investment): [`docs/deploy-vps-existing.md`](docs/deploy-vps-existing.md)
+- Pasang ulang atau pindah VPS untuk ketiga app: [`docs/pindah-vps.md`](docs/pindah-vps.md)
 - Prompt siap pakai untuk Claude CLI di VPS (deploy pertama dan update rutin): [`docs/prompt-agent-vps.md`](docs/prompt-agent-vps.md)
 - Backup awal dan update database bertanggal: [`database/README.md`](database/README.md)
 
