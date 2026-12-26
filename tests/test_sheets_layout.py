@@ -61,6 +61,19 @@ def test_restored_by_import_is_not_deleted():
     assert d.deleted == [] and d.edited == []
 
 
+def test_recorded_again_with_another_deduction_keeps_the_old_one():
+    old = tx(1, "Makan", 75000, deduction=2500, deduction_note="Admin", occurred_ts=NOW)
+    d = compare(2026, [cells(old)], to_rows([tx(9, "Makan", 75000, occurred_ts=NOW, created_ts=NOW + 99, updated_ts=NOW + 99)]))
+    assert d.edited == [(cells(old), fmt_wib(NOW + 99))] and d.deleted == []
+
+
+def test_twins_with_different_deductions_match_exactly():
+    a, b = tx(1, "Makan", 1000, occurred_ts=NOW), tx(2, "Makan", 1000, deduction=5, occurred_ts=NOW)
+    again = [tx(8, "Makan", 1000, deduction=5, occurred_ts=NOW, created_ts=NOW + 9), tx(9, "Makan", 1000, occurred_ts=NOW, created_ts=NOW + 9)]
+    d = compare(2026, [cells(a), cells(b)], to_rows(again))
+    assert d.edited == [] and d.deleted == []
+
+
 def test_reused_id_does_not_hide_a_lost_transaction():
     old = cells(tx(1, "Kopi", 5000))
     assert compare(2026, [old], to_rows([tx(1, "Bensin", 50000, created_ts=NOW + 99)])).deleted == [old]
@@ -177,6 +190,21 @@ def test_someone_elses_tab_is_refused(title, content):
     book.add(title, content)
     with pytest.raises(LayoutProblem, match=title):
         check(2026, book.read())
+
+
+def test_owner_tab_named_like_another_year_is_fine():
+    book = FakeBook()
+    book.add("2025-03", [["Catatan"]])
+    sync(book, DEC)
+    assert book.values("2025-03") == [["Catatan"]]
+
+
+def test_empty_history_tabs_have_no_format_that_append_could_count():
+    out = sync(FakeBook(), DEC)
+    ids = {r["addSheet"]["properties"]["title"]: r["addSheet"]["properties"]["sheetId"] for r in out if "addSheet" in r}
+    formatted = {r["repeatCell"]["range"]["sheetId"] for r in out if "repeatCell" in r}
+    assert ids[ALL] in formatted and not {ids[EDITED], ids[DELETED]} & formatted
+    assert [r for r in out if "appendCells" in r] == []   # judulnya ditulis langsung di baris 1
 
 
 def test_swapped_link_is_refused():

@@ -479,7 +479,7 @@ async def test_start_sends_what_was_left_and_button_wakes_it(w):
     await w.sync.start()
     try:
         await until(lambda: w.column(ALL) == ["Kopi"] if w.books[A].tabs else False)
-        await until(lambda: not w.sync.running)
+        await until(lambda: w.sync._check_at)   # putarannya selesai: koneksi SQLite test dipakai bersama antar thread
         w.add("Teh")
         w.sync.request({})
         await until(lambda: w.column(ALL) == ["Kopi", "Teh"])
@@ -536,3 +536,148 @@ def test_app_reports_changes_after_commit_only(session_factory, env):
     assert seen == ["transactions", "changed"]
     sheets.on_change()
     assert seen[-1] == "sheets" and app.state.sheets is sheets
+
+
+# ---- temuan review ---------------------------------------------------------------
+def month_tab(w, title="2026-12"):
+    return [r[2] for r in w.books[A].values(title)[5:]]
+
+
+async def test_month_tab_follows_after_a_lost_reply(w):
+    w.setup()
+    w.add("Kopi")
+    await w.sync.sync("auto")
+    gone, w.lost_reply = w.add("Batal", 9000), True
+    await w.sync.sync("auto")
+    w.lost_reply = False
+    w.delete(gone)
+    await w.sync.sync("auto")
+    assert month_tab(w) == ["Kopi"] and w.books[A].values("2026-12")[1] == ["Keluar", 5000] and w.column(DELETED) == ["Batal"]
+
+
+async def test_app_killed_right_after_writing(w):
+    w.setup()
+    w.add("Kopi")
+    await w.sync.sync("auto")
+    gone, real = w.add("Batal"), w.sync._save
+
+    async def killed(j, state):
+        if state.synced:   # sudah tertulis di Google, belum tercatat di sini
+            raise asyncio.CancelledError
+        await real(j, state)
+    w.sync._save = killed
+    with pytest.raises(asyncio.CancelledError):
+        await w.sync.sync("auto")
+    w.delete(gone)
+    w.restart()
+    assert w.year()["state"] == "pending"
+    await w.sync.sync("auto")
+    assert w.column(ALL) == month_tab(w) == ["Kopi"] and w.column(DELETED) == ["Batal"]
+
+
+async def test_restored_database_refreshes_every_month(w):
+    w.setup()
+    a = w.add("Kopi")
+    old = w.state()
+    await w.sync.sync("auto")
+    before = w.state()
+    w.add("Hilang saat dipulihkan", at=NOV)
+    await w.sync.sync("auto")
+    with w.sf() as s:   # database kembali ke backup lama, termasuk statusnya
+        ledger.delete(s, a + 1)
+        config.save_state(s, 2026, before)
+        s.commit()
+    w.edit(a, "Teh")
+    await w.sync.sync("auto")
+    assert month_tab(w, "2026-11") == [] and month_tab(w) == ["Teh"] and old.ok_ts is None
+
+
+async def test_approval_survives_a_network_failure(w):
+    w.bot()
+    w.setup()
+    ids = [w.add(f"T{i}") for i in range(20)]
+    await w.sync.sync("auto")
+    w.delete(*ids[:12])
+    await w.sync.sync("auto")
+    w.fail[A] = OFFLINE
+    await w.sync.sync("manual", {2026: 12})
+    w.fail.clear()
+    await w.step(60)
+    assert w.year()["state"] == "ok" and len(w.column(DELETED)) == 12
+
+
+async def test_growing_loss_after_an_approval_asks_again(w):
+    w.bot()
+    w.setup()
+    ids = [w.add(f"T{i}") for i in range(20)]
+    await w.sync.sync("auto")
+    w.delete(*ids[:12])
+    await w.sync.sync("auto")
+    w.fail[A] = OFFLINE
+    await w.sync.sync("manual", {2026: 12})
+    w.fail.clear()
+    w.delete(ids[12])
+    await w.step(60)
+    assert w.year()["missing"] == 13 and len(w.column(ALL)) == 20 and len(w.sent) == 2
+    w.delete(ids[13])
+    await w.sync.sync("auto")
+    assert w.year()["state"] == "blocked" and len(w.sent) == 2
+
+
+async def test_unreadable_key_is_reported(w, secret_key_file):
+    w.setup()
+    w.add()
+    await w.sync.sync("auto")
+    secret_key_file.unlink()
+    w.restart()
+    w.sync._retry[0] = w.now
+    await w.step()
+    assert w.year()["state"] == "error" and "File kunci" in w.year()["message"]
+    w.bot()   # token bot diisi ulang, file kunci belum
+    for _ in range(25):
+        await w.step(3600)
+    assert len(w.sent) == 1 and "File kunci" in w.sent[0][1]
+    w.setup()
+    await w.sync.sync("auto")
+    assert w.year()["state"] == "ok"
+
+
+async def test_state_of_another_file_is_not_trusted(w):
+    w.setup()
+    w.add()
+    await w.sync.sync("auto")
+    old = w.state()
+    with w.sf() as s:
+        config.save(s, {"links": {"2026": link(C)}})
+        config.save_state(s, 2026, old)   # tersimpan tepat setelah link diganti
+    assert w.year()["state"] == "pending"
+    await w.sync.sync("auto")
+    assert w.column(ALL, C) == ["Kopi"]
+
+
+async def test_stop_lets_a_write_finish(w):
+    w.setup()
+    w.add()
+    writing = asyncio.Event()
+
+    async def write(self, sheet_id, requests):
+        writing.set()
+        await asyncio.sleep(0.05)
+        self.w.books[sheet_id].apply(requests)
+    Slow = type("Slow", (Client,), {"write": write})
+    w.sync._make_client = lambda email, key: Slow(w)
+    await w.sync.start()
+    await asyncio.wait_for(writing.wait(), 5)
+    await w.sync.stop()
+    assert w.column(ALL) == ["Kopi"] and w.year()["state"] == "ok"
+
+
+async def test_unexpected_error_names_the_place(w, caplog):
+    w.setup()
+    w.add()
+
+    def boom():
+        raise KeyError("Rahasia")
+    w.during_read = boom
+    await w.sync.sync("auto")
+    assert "KeyError" in caplog.text and "test_sheets_sync.py:" in caplog.text and "Rahasia" not in caplog.text

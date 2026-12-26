@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+import traceback
 from dataclasses import dataclass, replace
+from pathlib import Path
 
 from sqlalchemy import select
 
@@ -16,7 +18,7 @@ from cashflow.settings_store import load_settings
 from cashflow.sheets import config
 from cashflow.sheets.google import Sheets, SheetsError
 from cashflow.sheets.layout import (Book, Diff, LayoutProblem, Row, check, compare, fingerprint, needs_approval,
-                                    requests, to_rows)
+                                    requests, stale_months, to_rows)
 from cashflow.timeutil import fmt_wib, wib_datetime
 
 log = logging.getLogger(__name__)
@@ -27,6 +29,8 @@ RETRY_S, MAX_RETRY_S = 60, 3600
 CHECK_S = 3600        # memeriksa apakah pemilik perlu dikabari
 TELL_AFTER_S = 86400
 _ALL_YEARS = 0
+STOP_WAIT_S = 5       # tulisan yang sudah dikirim ditunggu sebentar saat app berhenti
+_NO_KEY = "File kunci yang tersimpan tidak bisa dibuka. Unggah ulang file kunci."
 _UNKNOWN = "Terjadi kesalahan saat menyinkronkan. Rinciannya di log."
 _COLUMNS = (Transaction.id, Transaction.tx_type, Transaction.occurred_ts, Transaction.description, Transaction.amount,
             Transaction.deduction, Transaction.deduction_note, Transaction.created_ts, Transaction.updated_ts)
@@ -50,8 +54,14 @@ def _of(rows: list[Row], year: int) -> list[Row]:
     return [r for r in rows if r.year == year]
 
 
-def _months(rows: list[Row]) -> dict[str, str]:
-    return {str(m): fingerprint([r for r in rows if r.month == m]) for m in sorted({r.month for r in rows})}
+def _in_sync(st: config.YearState, sheet_id: str, rows: list[Row]) -> bool:
+    return st.sheet_id == sheet_id and st.synced == fingerprint(rows)
+
+
+def _where(e: Exception) -> str:
+    """Jenis dan tempat kesalahan. Pesannya tidak ikut, karena bisa memuat isi transaksi."""
+    frames = traceback.extract_tb(e.__traceback__)
+    return f"{type(e).__name__} di {Path(frames[-1].filename).name}:{frames[-1].lineno}" if frames else type(e).__name__
 
 
 def overview(s, now: int) -> list[dict]:
@@ -61,7 +71,7 @@ def overview(s, now: int) -> list[dict]:
     for year in sorted({wib_datetime(now).year, *cfg.links, *(r.year for r in rows)}, reverse=True):
         st, mine, link = config.load_state(s, year), _of(rows, year), cfg.links.get(year)
         state = ("no_link" if not link else "blocked" if st.missing else "error" if st.problem
-                 else "pending" if st.synced != fingerprint(mine) else "ok")
+                 else "ok" if _in_sync(st, link, mine) else "pending")
         last = {"at": f"{wib_datetime(st.ok_ts):%Y-%m-%dT%H:%M}", "how": st.how, "count": st.count} if st.ok_ts else None
         out.append({"year": year, "link": config.link_url(link) if link else "", "count": len(mine), "state": state,
                     "message": st.problem if link else "", "missing": st.missing if link else 0, "last": last})
@@ -79,6 +89,8 @@ class SheetSync:
         self._task: asyncio.Task | None = None
         self._wake = asyncio.Event()
         self._busy = False
+        self._written = asyncio.Event()                         # tidak ada tulisan yang sedang dikirim
+        self._written.set()
         self._manual: dict[int, int] | None = None              # tombol ditekan: tahun -> jumlah yang disetujui hilang
         self._first: float | None = None                        # perubahan pertama yang belum disinkronkan
         self._last = 0.0
@@ -98,6 +110,10 @@ class SheetSync:
     async def stop(self) -> None:
         self._loop = None
         if self._task is not None:
+            try:
+                await asyncio.wait_for(self._written.wait(), STOP_WAIT_S)
+            except TimeoutError:
+                pass
             self._task.cancel()
             await asyncio.gather(self._task, return_exceptions=True)
             self._task = None
@@ -153,7 +169,7 @@ class SheetSync:
             elif now >= self._check_at:
                 await self._tell()
         except Exception as e:   # database putus, atau kesalahan di kode ini: dicoba lagi
-            log.error("sinkron Google Sheets gagal: %s", type(e).__name__)
+            log.error("sinkron Google Sheets gagal: %s", _where(e))
             self._later(_ALL_YEARS)
         if now >= self._check_at:
             self._check_at = now + CHECK_S
@@ -195,19 +211,28 @@ class SheetSync:
             return cfg, _all_rows(s), {y: config.load_state(s, y) for y in cfg.links}
         cfg, rows, states = await run_db(self._sf, load)
         jobs = [_Job(y, cfg.links[y], st, _of(rows, y)) for y, st in sorted(states.items()) if only is None or y in only]
+        if cfg.key_unreadable:
+            for j in jobs:
+                await self._save(j, self._broken(j, _NO_KEY))
+            return cfg.auto
+        for j in jobs:   # disimpan bersama statusnya, supaya masih berlaku bila tulisannya gagal lalu diulang
+            j.state = replace(j.state, approved=max(j.state.approved, approve.get(j.year, 0)))
         if how == "auto":   # tahun yang bermasalah ikut walaupun isinya sudah kembali sama
-            jobs = [j for j in jobs if j.state.problem or j.state.synced != fingerprint(j.rows)]
+            jobs = [j for j in jobs if j.state.problem or not _in_sync(j.state, j.sheet_id, j.rows)]
         if not cfg.private_key or not jobs:
             return cfg.auto
         client = self._make_client(cfg.email, cfg.private_key)
         try:
-            ready = [j for j in jobs if await self._attempt(j, cfg.auto, self._read(client, j, rows, approve))]
+            ready = [j for j in jobs if await self._attempt(j, cfg.auto, self._read(client, j, rows))]
             # file tujuan dulu, baru file yang ditinggalkan transaksinya
             for j in sorted(ready, key=lambda j: j.diff.moved_out):
                 await self._attempt(j, cfg.auto, self._write(client, j, rows, how))
         finally:
             await client.aclose()
         return cfg.auto
+
+    def _broken(self, j: _Job, message: str, missing: int = 0) -> config.YearState:
+        return replace(j.state, problem=message, missing=missing, since=j.state.since or int(self._clock()))
 
     async def _attempt(self, j: _Job, auto: bool, work) -> bool:
         """Masalah di satu file dicatat di tahunnya dan tidak menahan file lain."""
@@ -219,34 +244,43 @@ class SheetSync:
         except LayoutProblem as e:
             message = str(e)
         except Exception as e:
-            log.error("sinkron Google Sheets tahun %s gagal: %s", j.year, type(e).__name__)
+            log.error("sinkron Google Sheets tahun %s gagal: %s", j.year, _where(e))
             message, again = _UNKNOWN, 0
-        await self._save(j, replace(j.state, problem=message, missing=0, since=j.state.since or int(self._clock())))
+        await self._save(j, self._broken(j, message))
         if auto and again is not None:
             self._later(j.year, again)
         else:
             self._pauses.pop(j.year, None)
         return False
 
-    async def _read(self, client, j: _Job, rows: list[Row], approve: dict[int, int]) -> bool:
+    async def _read(self, client, j: _Job, rows: list[Row]) -> bool:
         j.book = await client.read(j.sheet_id)
         check(j.year, j.book)
         j.diff = compare(j.year, j.book.old, rows)
         missing = len(j.diff.deleted)
-        if needs_approval(j.diff, j.book.old, rows) and missing > approve.get(j.year, 0):
+        if needs_approval(j.diff, j.book.old, rows) and missing > j.state.approved:
             self._pauses.pop(j.year, None)
-            await self._save(j, replace(j.state, missing=missing, since=j.state.since or int(self._clock()), problem=(
-                f"{missing} transaksi di Sheets sudah tidak ada di app. Sinkron dihentikan supaya bisa Anda periksa dulu.")))
+            if j.state.approved:   # pemilik mengira sudah beres: kabari lagi
+                j.state = replace(j.state, approved=0, told=False)
+            await self._save(j, self._broken(j, f"{missing} transaksi di Sheets sudah tidak ada di app. Sinkron dihentikan "
+                                                "supaya bisa Anda periksa dulu.", missing))
             return False
         return True
 
     async def _write(self, client, j: _Job, rows: list[Row], how: str) -> bool:
-        before, after, now = j.state.months, _months(j.rows), int(self._clock())
-        full = how == "manual" or not j.state.synced
-        months = None if full else {int(m) for m in {*before, *after} if before.get(m) != after.get(m)}
-        await client.write(j.sheet_id, requests(j.year, j.book, rows, j.diff, fmt_wib(now), months))
-        self._pauses.pop(j.year, None)
-        await self._save(j, config.YearState(ok_ts=now, how=how, count=len(j.rows), synced=fingerprint(j.rows), months=after))
+        now = int(self._clock())
+        months = None if how == "manual" else stale_months(j.year, j.book.old, rows)
+        # selama belum pasti tertulis, tahun ini dianggap belum sama: app bisa mati atau balasannya hilang
+        j.state = replace(j.state, synced="")
+        await self._save(j, j.state)
+        self._written.clear()
+        try:
+            await client.write(j.sheet_id, requests(j.year, j.book, rows, j.diff, fmt_wib(now), months))
+            self._pauses.pop(j.year, None)
+            await self._save(j, config.YearState(ok_ts=now, how=how, count=len(j.rows), synced=fingerprint(j.rows),
+                                                 sheet_id=j.sheet_id))
+        finally:
+            self._written.set()
         return True
 
     async def _save(self, j: _Job, state: config.YearState) -> None:
@@ -263,7 +297,7 @@ class SheetSync:
 
         def load(s):
             cfg, st = config.load(s), load_settings(s)
-            if not (cfg.auto and cfg.private_key and cfg.links and st.bot_enabled and st.telegram_bot_token and st.telegram_chat_id):
+            if not (cfg.auto and (cfg.private_key or cfg.key_unreadable) and cfg.links and st.bot_enabled and st.telegram_bot_token and st.telegram_chat_id):
                 return st, []
             news = []
             for year in cfg.links:

@@ -71,7 +71,7 @@ Ulangi langkah ini untuk setiap tahun. Satu file spreadsheet hanya untuk satu ta
 1. Buka [Google Sheets](https://sheets.google.com/) dan klik **Blank** untuk membuat spreadsheet kosong.
 2. Beri nama, misalnya `Cashflow 2026`.
 3. Klik tombol **Share** di kanan atas.
-4. Isi alamat email akun layanan dari Langkah 6 di atas.
+4. Isi alamat email akun layanan dari Bagian 1 Langkah 4.
 5. Ubah peran menjadi **Editor**, lalu klik **Send**. (Jangan pilih Viewer atau Commenter; app harus bisa menulis.)
 6. Salin link dari address bar browser. Link ini dipakai di Setting.
 
@@ -102,7 +102,7 @@ Bila ingin mematikan pengiriman otomatis, hapus centang **Sinkron otomatis** lal
 Bila lebih dari 10 transaksi akan hilang dari satu file, atau database kosong padahal file berisi, app tidak menulis apa pun. Setting menampilkan jumlahnya.
 
 - Periksa dulu. Bila memang ingin menerima perubahan itu, klik **Tetap sinkronkan**.
-- Bila tidak yakin, jangan klik. Hubungi dulu, atau pulihkan data (lihat Bagian 6).
+- Bila tidak yakin, jangan klik. Isi spreadsheet tetap utuh selama Anda belum menyetujui; data bisa dipulihkan dari sana (lihat Bagian 6).
 
 ---
 
@@ -130,10 +130,11 @@ Pesan ini muncul di Setting, persis seperti tertulis di bawah. Bila pesan muncul
 | `Spreadsheet tidak ditemukan. Periksa link-nya.` | Link salah, atau file sudah dihapus. Salin ulang link dari address bar. |
 | `Link ini menunjuk file Excel, bukan Google Sheets. Silakan buat spreadsheet baru di Google Sheets, lalu pakai link-nya.` | File yang dibuka adalah Excel (.xlsx) di Google Drive. Buat spreadsheet baru dari Google Sheets (Bagian 2), lalu pakai link-nya. |
 | `Google Sheets API belum diaktifkan di project Google Cloud. Aktifkan, tunggu beberapa menit, lalu coba lagi.` | Langkah Bagian 1 Langkah 2 belum selesai, atau belum berlaku. Aktifkan, tunggu beberapa menit, lalu coba lagi. |
-| `Google sedang membatasi permintaan.` | Terlalu banyak permintaan dalam waktu singkat. Tunggu beberapa menit. App juga mencoba lagi sendiri. |
-| `Google sedang tidak bisa dihubungi.` | Masalah jaringan atau gangguan Google. Cek koneksi internet. App mencoba lagi sendiri. |
+| `Google sedang membatasi permintaan.` | Terlalu banyak permintaan dalam waktu singkat. Tunggu beberapa menit. Dalam mode otomatis app mencoba lagi sendiri. |
+| `Google sedang tidak bisa dihubungi.` | Masalah jaringan atau gangguan Google. Cek koneksi internet. Dalam mode otomatis app mencoba lagi sendiri. |
 | `Tab "<nama>" sudah ada dan isinya bukan dari app ini. Ganti nama tab itu, atau pakai spreadsheet baru yang kosong.` | Ada tab dengan nama yang sama tetapi isinya buatan Anda. Ganti nama tab itu di Google Sheets, atau pakai spreadsheet baru yang kosong. |
 | `File untuk <tahun> berisi transaksi tahun <tahun lain>. Link-nya mungkin tertukar; periksa link tiap tahun.` | Link tahun itu menunjuk file tahun lain. Periksa daftar link di Setting. |
+| `File kunci yang tersimpan tidak bisa dibuka. Unggah ulang file kunci.` | File `data/secret.key` di komputer app hilang atau berbeda, misalnya setelah pindah ke VPS. Unggah lagi file `.json`-nya. |
 | `Belum ada link` | Tahun itu punya transaksi tetapi belum ada link. Isi linknya (Bagian 4). |
 
 Bila pesan tidak ada di tabel ini, catat teks lengkapnya dan tanyakan kepada pengembang.

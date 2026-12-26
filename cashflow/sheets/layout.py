@@ -96,6 +96,8 @@ def expected_header(title: str) -> tuple[str, ...] | None:
 def check(year: int, book: Book) -> None:
     for tab in book.tabs:
         head = expected_header(tab.title)
+        if _MONTH.fullmatch(tab.title) and not tab.title.startswith(f"{year}-"):
+            continue   # tidak pernah ditulis app di file ini
         if head and tab.header and tab.header != head:
             raise LayoutProblem(f'Tab "{tab.title}" sudah ada dan isinya bukan dari app ini. Ganti nama tab itu, atau '
                                 "pakai spreadsheet baru yang kosong.")
@@ -116,19 +118,44 @@ def compare(year: int, old: list[Cells], db: list[Row]) -> Diff:
     known = {r.cells[6:]: r for r in db}   # ID saja tidak cukup: database baru memakai ulang nomor yang sama
     used = {c[6:] for c in old}
     # transaksi yang dipulihkan lewat impor punya ID baru; dihitung per jumlah supaya kembarannya tetap dibedakan
-    same = Counter(_key(r.cells) for r in db if r.cells[6:] not in used)
+    fresh = [r for r in db if r.cells[6:] not in used]
+    exact = Counter(r.cells[:6] for r in fresh)
+    lost = []
     diff = Diff()
     for cells in old:
         now = known.get(cells[6:])
-        if now is None:
-            if same[_key(cells)] > 0:
-                same[_key(cells)] -= 1
-            else:
-                diff.deleted.append(cells)
-        elif now.cells != cells:
-            diff.edited.append((cells, now.updated))
-            diff.moved_out |= now.year != year
+        if now is not None:
+            if now.cells != cells:
+                diff.edited.append((cells, now.updated))
+                diff.moved_out |= now.year != year
+        elif exact[cells[:6]] > 0:
+            exact[cells[:6]] -= 1
+        else:
+            lost.append(cells)
+    # sisanya: dicatat ulang dengan potongan yang berbeda, atau memang dihapus
+    similar: dict[tuple, list[Row]] = {}
+    for r in reversed(fresh):
+        if exact[r.cells[:6]] > 0:
+            exact[r.cells[:6]] -= 1
+            similar.setdefault(_key(r.cells), []).append(r)
+    for cells in lost:
+        if again := similar.get(_key(cells)):
+            diff.edited.append((cells, again.pop().updated))
+        else:
+            diff.deleted.append(cells)
     return diff
+
+
+def stale_months(year: int, old: list[Cells], db: list[Row]) -> set[int]:
+    """Bulan yang isinya di Sheets berbeda dari database. Semua transaksi dan tab bulan selalu ditulis bersama, jadi
+    yang pertama cukup untuk mengetahui keadaan tab bulannya."""
+    def group(rows):
+        out: dict[str, Counter] = {}
+        for cells in rows:
+            out.setdefault(str(cells[0])[:7], Counter())[cells] += 1
+        return out
+    there, here = group(map(_tidy, old)), group(r.cells for r in db if r.year == year)
+    return {m for m in range(1, 13) if there.get(f"{year}-{m:02d}") != here.get(f"{year}-{m:02d}")}
 
 
 def needs_approval(diff: Diff, old: list[Cells], db: list[Row]) -> bool:
@@ -163,10 +190,11 @@ class _Writer:
             "sheetId": sheet_id, "title": title, "index": index,
             "gridProperties": {"rowCount": rows, "columnCount": 12, "frozenRowCount": header_row(title)}}}})
         self.out.append({"addProtectedRange": {"protectedRange": {"range": {"sheetId": sheet_id}, "warningOnly": True}}})
-        money = [(3, 5, 0)] + ([(1, 2, 0), (6, 7, 0)] if _MONTH.fullmatch(title) else [])
-        for start, end, top in money:
+        # Diedit dan Dihapus tanpa format: baris baru ditambahkan setelah baris berisi, dan sel berformat bisa ikut dihitung
+        money = {ALL: [(3, 5)], EDITED: [], DELETED: []}.get(title, [(1, 2), (3, 5), (6, 7)])
+        for start, end in money:
             self.out.append({"repeatCell": {
-                "range": {"sheetId": sheet_id, "startRowIndex": top, "startColumnIndex": start, "endColumnIndex": end},
+                "range": {"sheetId": sheet_id, "startColumnIndex": start, "endColumnIndex": end},
                 "cell": {"userEnteredFormat": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
                 "fields": "userEnteredFormat.numberFormat"}})
         for column, width in ((0, 150), (2, 240)):
@@ -199,7 +227,11 @@ class _Writer:
         if title not in self.tabs:
             self._add(title, len(self.order), _MIN_ROWS)
         if not self.tabs[title].header:
-            rows = [expected_header(title), *rows]
+            head = expected_header(title)
+            self.out.append({"updateCells": {
+                "range": {"sheetId": self.tabs[title].sheet_id, "startRowIndex": 0, "endRowIndex": 1, "startColumnIndex": 0,
+                          "endColumnIndex": len(head)},
+                "rows": _data([head]), "fields": "userEnteredValue"}})
         if rows:
             self.out.append({"appendCells": {"sheetId": self.tabs[title].sheet_id, "rows": _data(rows),
                                              "fields": "userEnteredValue"}})

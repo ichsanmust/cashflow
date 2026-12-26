@@ -37,10 +37,11 @@ class YearState:                                             # disimpan di bot_s
     how: str | None = None                                   # "auto" | "manual"
     count: int = 0
     synced: str = ""                                         # fingerprint tahun saat berhasil
-    months: dict[str, str] = field(default_factory=dict)     # "12" -> fingerprint bulan
+    sheet_id: str = ""                                       # file yang diceritakan status ini
     problem: str = ""
     since: int | None = None                                 # sejak kapan bermasalah
     missing: int = 0                                         # >0: rem pengaman, jumlah yang akan hilang
+    approved: int = 0                                        # jumlah hilang yang sudah disetujui, sampai berhasil ditulis
     told: bool = False                                       # pemilik sudah dikabari
 
 

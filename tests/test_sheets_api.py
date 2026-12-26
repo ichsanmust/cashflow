@@ -70,7 +70,7 @@ def test_the_five_states(client, session_factory):
         s.commit()
         config.save_state(s, 2025, config.YearState(problem="Rem.", missing=12))
         config.save_state(s, 2024, config.YearState(problem="Bagikan dulu."))
-        config.save_state(s, 2022, config.YearState(ok_ts=NOW, how="manual", count=3, synced=fingerprint([])))
+        config.save_state(s, 2022, config.YearState(ok_ts=NOW, how="manual", count=3, synced=fingerprint([]), sheet_id="d" * 44))
     years = client.get("/api/sheets").json()["years"]
     assert [(y["year"], y["state"]) for y in years] == [
         (2026, "no_link"), (2025, "blocked"), (2024, "error"), (2023, "pending"), (2022, "ok")]

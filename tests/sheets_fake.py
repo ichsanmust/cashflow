@@ -76,10 +76,11 @@ class FakeBook:
 
     def _updateCells(self, b):
         r, t = b["range"], self._by_id(b["range"]["sheetId"])
-        assert r["startRowIndex"] == r["startColumnIndex"] == 0 and "endRowIndex" not in r and b["fields"] == "userEnteredValue"
+        assert r["startRowIndex"] == r["startColumnIndex"] == 0 and b["fields"] == "userEnteredValue"
         width, rows = r["endColumnIndex"], [[self._value(c) for c in row["values"]] for row in b["rows"]]
         assert len(rows) <= t["rows"] and all(len(row) <= width for row in rows)
-        for i in range(max(len(rows), len(t["cells"]))):
+        assert len(rows) <= r.get("endRowIndex", t["rows"])
+        for i in range(max(len(rows), min(len(t["cells"]), r.get("endRowIndex", len(t["cells"]))))):
             if i == len(t["cells"]):
                 t["cells"].append([])
             new = rows[i] if i < len(rows) else []

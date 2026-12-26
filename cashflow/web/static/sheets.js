@@ -62,7 +62,7 @@ const lastLine = (last) => el("p", { class: "note", text: last
 function statusParts(row, y) {
   row.approve = null;
   if (y.state === "no_link") {
-    return [el("p", { class: "note", text: `Belum ada link · ${y.count} transaksi belum di-backup` })];
+    return [el("p", { class: "note", text: y.count ? `Belum ada link · ${y.count} transaksi belum di-backup` : "Belum ada link" })];
   }
   if (y.state === "blocked") {
     row.approve = el("button", { class: "btn", type: "button", text: "Tetap sinkronkan",
@@ -121,7 +121,7 @@ function summary() {
   if (!data.key_set || !data.years.some((y) => y.link)) return "Belum diatur";
   if (data.years.some((y) => y.state === "error" || y.state === "blocked")) return "Bermasalah";
   const latest = data.years.map((y) => y.last?.at).filter(Boolean).sort().pop();
-  return `${data.auto ? "Otomatis" : "Manual"} · Sinkron terakhir ${latest ? when(latest) : "Belum pernah"}`;
+  return `${data.auto ? "Otomatis" : "Manual"} · ${latest ? `Sinkron terakhir ${when(latest)}` : "Belum pernah sinkron"}`;
 }
 
 /** Kenapa tombol sinkron mati; teks kosong berarti boleh ditekan. */

@@ -142,7 +142,7 @@ def test_partial_links_and_removal(session):
 
 def test_state_reset_only_when_link_changes(session):
     save(session, {"links": {"2026": url(ID_A), "2027": url(ID_B)}})
-    st = YearState(ok_ts=1, how="auto", count=3, synced="x", months={"12": "y"}, problem="p", since=2, missing=4, told=True)
+    st = YearState(ok_ts=1, how="auto", count=3, synced="x", sheet_id=ID_A, approved=1, problem="p", since=2, missing=4, told=True)
     save_state(session, 2026, st)
     save_state(session, 2027, st)
     save(session, {"links": {"2026": url(ID_A) + "#gid=0"}, "auto": False})
