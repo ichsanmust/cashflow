@@ -1,6 +1,6 @@
 # Skrip widget gagal saat pertama dijalankan
 
-Status: Diperbaiki (commit `fa89292`); belum di `main` dan belum aktif di VPS
+Status: Diperbaiki (commit `fa89292`); di `main` sejak 2026-12-26, belum aktif di VPS
 
 - **Gejala:** skrip pertama kali dijalankan di Scriptable (iPhone, 2026-12-26 19:29) berhenti dengan `cashflow-widget.json does not exist`, lalu `TypeError: null is not an object (evaluating 'isi.data')`. Widget tidak tampil.
 - **Akar masalah:** file simpanan belum ada saat pertama dijalankan. `FileManager.readString` di Scriptable mengembalikan `null` untuk file yang tidak ada, bukan melempar error, sehingga `JSON.parse(null)` menghasilkan `null` dan tidak tertangkap `catch`. Scriptable tiruan di test melempar error, jadi test lolos.
