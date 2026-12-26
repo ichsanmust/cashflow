@@ -706,3 +706,54 @@ async def test_failure_after_an_approval_is_told_again(w):
     for _ in range(26):
         await w.step(3600)
     assert len(w.sent) == 2 and DENIED[0] in w.sent[1][1]
+
+
+BOTH = {"2026": link(A), "2027": link(B)}
+
+
+async def test_one_year_button_leaves_other_files_alone(w):
+    w.setup(BOTH)
+    w.add("Kopi")
+    w.add("Teh", at=NEXT_YEAR)
+    await w.idle()
+    w.sync.request({}, {2027})
+    assert w.sync.running
+    await w.step()
+    assert w.calls == [("read", B), ("write", B), ("close",)] and not w.sync.running
+    assert w.year(2027)["last"]["how"] == "manual" and w.year(2026)["last"]["how"] == "auto"
+
+
+async def test_one_year_button_keeps_waiting_changes_of_other_years(w):
+    w.setup(BOTH)
+    await w.idle()
+    w.add("Kopi")
+    w.sync._mark()
+    w.sync.request({}, {2027})
+    await w.step()
+    assert w.column(ALL) == []
+    await w.step(10)
+    assert w.column(ALL) == ["Kopi"]
+
+
+async def test_one_year_button_keeps_the_retry_of_other_years(w):
+    w.setup(BOTH)
+    await w.idle()
+    w.add("Kopi")
+    w.fail[A] = OFFLINE
+    await w.sync.sync("auto")
+    w.sync.request({}, {2027})
+    await w.step()
+    w.fail.clear()
+    await w.step(60)
+    assert w.column(ALL) == ["Kopi"]
+
+
+@pytest.mark.parametrize("first, second, read", [({2026}, {2027}, [A, B]), ({2027}, None, [A, B]), (None, {2027}, [A, B]),
+                                                 ({2027}, {2027}, [B])])
+async def test_buttons_pressed_together_are_combined(w, first, second, read):
+    w.setup(BOTH)
+    await w.idle()
+    w.sync.request({}, first)
+    w.sync.request({}, second)
+    await w.step()
+    assert [c[1] for c in w.calls if c[0] == "read"] == read

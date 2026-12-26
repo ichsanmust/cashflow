@@ -21,6 +21,7 @@ Year = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}$")]
 class SyncBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     approve: dict[Year, Annotated[StrictInt, Field(ge=1)]] | None = None   # tahun -> jumlah yang disetujui hilang
+    years: Annotated[list[Year], Field(min_length=1)] | None = None               # kosong berarti semua tahun
 
 
 async def _body(request: Request) -> dict:
@@ -71,10 +72,15 @@ async def post_sync(request: Request, data: dict = Depends(_body)):
     try:
         body = SyncBody.model_validate(data)
     except ValidationError:
-        raise HTTPException(422, "approve: harus berupa pasangan tahun dan jumlah minimal 1") from None
-    problem = _not_ready(await run_db(request.app.state.session_factory, config.load))
+        raise HTTPException(422, "Permintaan sinkron tidak valid: approve berisi pasangan tahun dan jumlah minimal 1, "
+                                 "years berisi daftar tahun") from None
+    cfg = await run_db(request.app.state.session_factory, config.load)
+    years = {int(y) for y in body.years} if body.years else None
+    problem = _not_ready(cfg)
+    if not problem and years and (no_link := sorted(years - cfg.links.keys())):
+        problem = f"Belum bisa sinkron: link spreadsheet {', '.join(map(str, no_link))} belum diisi."
     sheets = request.app.state.sheets
     if problem or sheets is None:
         raise HTTPException(409, problem or "Backup Google Sheets tidak aktif di server ini.")
-    sheets.request({int(year): count for year, count in (body.approve or {}).items()})
+    sheets.request({int(year): count for year, count in (body.approve or {}).items()}, years)
     return {"ok": True}

@@ -92,6 +92,7 @@ class SheetSync:
         self._written = asyncio.Event()                         # tidak ada tulisan yang sedang dikirim
         self._written.set()
         self._manual: dict[int, int] | None = None              # tombol ditekan: tahun -> jumlah yang disetujui hilang
+        self._only: set[int] | None = None                      # tahun yang diminta tombol; None berarti semua
         self._first: float | None = None                        # perubahan pertama yang belum disinkronkan
         self._last = 0.0
         self._retry: dict[int, float] = {}
@@ -133,8 +134,12 @@ class SheetSync:
             self._first = self._last
         self._wake.set()
 
-    def request(self, approve: dict[int, int]) -> None:
-        """Tombol Sinkronkan sekarang. Dipanggil dari event loop."""
+    def request(self, approve: dict[int, int], years: set[int] | None = None) -> None:
+        """Tombol Sinkronkan sekarang (semua tahun), atau tombol di satu tahun. Dipanggil dari event loop."""
+        if self._manual is None:
+            self._only = years
+        elif self._only is not None:
+            self._only = None if years is None else self._only | years
         self._manual = {**(self._manual or {}), **approve}
         self._wake.set()
 
@@ -159,8 +164,10 @@ class SheetSync:
         due = {y for y, at in self._retry.items() if at <= now}
         try:
             if self._manual is not None:
-                approve, self._busy, self._manual, self._first = self._manual, True, None, None
-                await self.sync("manual", approve)
+                approve, only, self._busy, self._manual = self._manual, self._only, True, None
+                if only is None:   # perubahan di tahun lain tetap menunggu gilirannya
+                    self._first = None
+                await self.sync("manual", approve, only)
             elif self._first is not None and (now - self._last >= QUIET_S or now - self._first >= MAX_WAIT_S):
                 self._first = None
                 await self.sync("auto")

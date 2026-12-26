@@ -114,7 +114,10 @@
             <input id="sheets-auto" name="auto" type="checkbox">
             <span>Sinkron otomatis</span>
           </label>
-          <div id="sheets-years"></div>
+          <table class="sheets-table">
+            <thead><tr><th>Tahun</th><th>Link spreadsheet</th><th class="r">Transaksi</th><th>Sinkron terakhir</th><th aria-label="Aksi"></th></tr></thead>
+            <tbody id="sheets-years"></tbody>
+          </table>
           <div class="actions">
             <button class="btn primary" type="submit" id="sheets-save" disabled>Simpan</button>
             <button class="btn" type="button" id="sheets-sync" disabled>Sinkronkan sekarang</button>

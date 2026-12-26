@@ -26,9 +26,9 @@ def sheets(app, session_factory):
     obj = SheetSync(session_factory)
     obj.calls = []
 
-    def request(approve):
+    def request(approve, years=None):
         asyncio.get_running_loop()   # hanya sah dari event loop
-        obj.calls.append(("request", approve))
+        obj.calls.append(("request", approve, years))
     obj.changed = lambda: obj.calls.append(("changed",))
     obj.request = request
     app.state.sheets = obj
@@ -128,12 +128,12 @@ def test_put_names_the_bad_field(client):
 def test_sync_passes_the_approval(client, sheets, session_factory, body, approve):
     configure(session_factory)
     r = client.post("/api/sheets/sync", json=body) if body is not None else client.post("/api/sheets/sync")
-    assert (r.status_code, r.json()) == (202, {"ok": True}) and sheets.calls == [("request", approve)]
+    assert (r.status_code, r.json()) == (202, {"ok": True}) and sheets.calls == [("request", approve, None)]
 
 
 @pytest.mark.parametrize("body", [
     {"approve": {"2026": "12"}}, {"approve": {"2026": True}}, {"approve": {"2026": 0}}, {"approve": {"2026": 1.5}},
-    {"approve": {"26": 1}}, {"approve": {"rahasia": 1}}, {"approve": [12]}, {"lain": "rahasia"}, "rahasia",
+    {"years": []}, {"years": ["rahasia"]}, {"years": [2026]}, {"years": "2026"}, {"approve": {"26": 1}}, {"approve": {"rahasia": 1}}, {"approve": [12]}, {"lain": "rahasia"}, "rahasia",
 ])
 def test_sync_rejects_a_bad_approval(client, sheets, session_factory, body):
     configure(session_factory)
@@ -161,3 +161,15 @@ def test_without_a_background_process(client, session_factory):
     assert client.put("/api/sheets", json={"auto": False}).status_code == 200
     r = client.post("/api/sheets/sync")
     assert r.status_code == 409 and "tidak aktif" in r.json()["detail"]
+
+
+def test_sync_one_year(client, sheets, session_factory):
+    configure(session_factory)
+    assert client.post("/api/sheets/sync", json={"years": ["2026"]}).status_code == 202
+    assert sheets.calls == [("request", {}, {2026})]
+
+
+def test_sync_one_year_without_a_link(client, sheets, session_factory):
+    configure(session_factory)
+    r = client.post("/api/sheets/sync", json={"years": ["2026", "2025"]})
+    assert r.status_code == 409 and "2025" in r.json()["detail"] and "2026" not in r.json()["detail"] and sheets.calls == []
