@@ -151,10 +151,16 @@ function paintCatFilter() {
     .filter(([key, c]) => c.active || key === view.cat || byCat(typed, key).length)
     .map(([key, c]) => [key, c.name])];
   const focused = box.contains(document.activeElement) ? document.activeElement.dataset.cat : null;
+  const scrolled = box.scrollLeft;
   box.replaceChildren(...options.map(([key, name]) => el("button", {
     class: key === view.cat ? "pill on" : "pill", type: "button", "data-cat": key, "aria-pressed": String(key === view.cat),
     text: `${name} ${amountText(byCat(typed, key).length)}`, onclick: () => setFilter({ cat: key }) })));
   if (focused !== null) [...box.children].find((b) => b.dataset.cat === focused)?.focus();
+  // di HP barisnya digulir ke samping: posisinya dijaga, dan yang dipilih selalu terlihat
+  box.scrollLeft = scrolled;
+  const frame = box.getBoundingClientRect(), on = box.querySelector(".on")?.getBoundingClientRect();
+  if (on && on.right > frame.right - 28) box.scrollLeft += on.right - frame.right + 28;   // ujung kanannya memudar
+  else if (on && on.left < frame.left) box.scrollLeft -= frame.left - on.left + 16;
 }
 
 function remember() {
@@ -326,6 +332,8 @@ function openForm(item, saved = null) {
                      picked = !readOnce;   // pilihan untuk file sebelumnya tidak berlaku untuk file baru
                      refresh();
                    } }));
+
+  for (const f of [amount, deduction]) f.node.classList.add("half");   // berdampingan
 
   // ---- kategori
   const catBox = el("div", { class: "cat-pills", role: "group", "aria-labelledby": "f-cat-label" });
@@ -563,7 +571,7 @@ function openForm(item, saved = null) {
 
   const title = item ? "Ubah transaksi" : "Tambah transaksi";
   const fields = el("div", { class: "tx-fields" },
-    el("div", { class: "type-pills", role: "group", "aria-label": "Tipe" }, pills),
+    el("div", { class: "type-pills seg", role: "group", "aria-label": "Tipe" }, pills),
     el("div", { class: "field" }, el("span", { class: "cat-label", id: "f-cat-label", text: "Kategori" }), catBox),
     at.node, desc.node, amount.node, deduction.node, note.node,
     el("div", { class: "kv tx-total" }, el("span", { class: "k", text: "Total" }), sum), twin);

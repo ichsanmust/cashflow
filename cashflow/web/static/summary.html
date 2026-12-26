@@ -13,10 +13,12 @@
 <header id="nav"></header>
 <main class="page ledger stack">
   <section class="now" id="now" aria-label="Bulan berjalan"><div class="table-loading"><span class="spinner" aria-hidden="true"></span><span>Memuat&hellip;</span></div></section>
+  <div class="home">
   <section class="section" id="latest-sec" hidden>
     <div class="section-head"><h3>5 transaksi terakhir</h3><a class="link" href="/transactions">Lihat semua ›</a></div>
     <ul class="latest" id="latest"></ul>
   </section>
+  <div class="stack">
   <section class="section">
     <div class="section-head">
       <h3>Resume</h3>
@@ -55,7 +57,7 @@
   </details>
   <details class="section" id="cat-sec" hidden>
     <summary class="section-head"><h3>Per kategori</h3><span class="aside">total setahun dan per bulan</span></summary>
-    <div class="type-filter" id="cat-type" role="group" aria-label="Tipe per kategori">
+    <div class="type-filter seg" id="cat-type" role="group" aria-label="Tipe per kategori">
       <button type="button" class="pill" data-type="out">Pengeluaran</button>
       <button type="button" class="pill" data-type="in">Pemasukan</button>
     </div>
@@ -67,6 +69,8 @@
     <div class="sec-body" id="ai-totals"></div>
     <div id="ai-months"></div>
   </section>
+  </div>
+  </div>
 </main>
 <script type="module" src="/static/summary.js"></script>
 </body>

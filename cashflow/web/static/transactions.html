@@ -17,6 +17,7 @@
       <h3>Transaksi</h3>
       <button type="button" class="btn primary" id="add">Tambah</button>
     </div>
+    <div class="tx-tools">
     <div class="search">
       <input type="search" id="search" maxlength="100" autocomplete="off" enterkeyhint="search" placeholder="Cari keterangan atau nominal" aria-label="Cari transaksi di semua bulan">
     </div>
@@ -26,14 +27,17 @@
       <strong id="month-name" aria-live="polite"></strong>
       <button type="button" class="pill" id="next" aria-label="Bulan berikutnya">&rsaquo;</button>
     </div>
+    </div>
     <div class="sec-body" id="totals"></div>
-    <div class="type-filter" id="filter" role="group" aria-label="Tampilkan">
+    <div class="tx-filters">
+    <div class="type-filter seg" id="filter" role="group" aria-label="Tampilkan">
       <button type="button" class="pill" data-type="">Semua</button>
       <button type="button" class="pill" data-type="in">Pemasukan</button>
       <button type="button" class="pill" data-type="out">Pengeluaran</button>
     </div>
     <div class="type-filter cat-filter" id="cat-filter" role="group" aria-label="Kategori" hidden></div>
-    <div role="status" id="notice" style="margin: 0 18px 12px" hidden></div>
+    </div>
+    <div role="status" id="notice" style="margin: 0 var(--pad) 12px" hidden></div>
     <div id="list"><div class="table-loading"><span class="spinner" aria-hidden="true"></span><span>Memuat&hellip;</span></div></div>
     <nav class="pager" id="pager" aria-label="Halaman daftar" hidden>
       <button type="button" class="btn" id="page-prev">Sebelumnya</button>
