@@ -63,7 +63,7 @@ function yearRow(year) {
 }
 
 function lastText(y) {
-  if (y.last) return `${when(y.last.at)} · ${y.last.how === "manual" ? "manual" : "otomatis"}`;
+  if (y.last) return `${when(y.last.at)}, ${y.last.how === "manual" ? "manual" : "otomatis"}`;
   return y.state === "no_link" ? "Belum ada link" : "Belum pernah";
 }
 
@@ -125,7 +125,7 @@ function summary() {
   if (!data.key_set || !data.years.some((y) => y.link)) return "Belum diatur";
   if (data.years.some((y) => y.state === "error" || y.state === "blocked")) return "Bermasalah";
   const latest = data.years.map((y) => y.last?.at).filter(Boolean).sort().pop();
-  return `${data.auto ? "Otomatis" : "Manual"} · ${latest ? `Sinkron terakhir ${when(latest)}` : "Belum pernah sinkron"}`;
+  return `${data.auto ? "Otomatis" : "Manual"}, ${latest ? `sinkron terakhir ${when(latest)}` : "belum pernah sinkron"}`;
 }
 
 /** Kenapa tombol sinkron mati; teks kosong berarti boleh ditekan. */

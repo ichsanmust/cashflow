@@ -113,7 +113,7 @@ function row(item, fresh) {
     el("td", { class: "muted num", text: when(item.occurred_at) }),
     el("td", { class: "r amount" },
       el("span", { class: "label", text: income ? "Pemasukan" : "Pengeluaran" }),
-      el("span", { class: `num ${income ? "up" : "down"}`, text: `${income ? "+" : "−"}${rp(item.total)}` })),
+      el("span", { class: income ? "num up" : "num", text: `${income ? "+" : "−"}${rp(item.total)}` })),
     el("td", { class: "r row-actions" },
       el("button", { class: "btn", type: "button", text: "Ubah", "aria-label": `Ubah ${item.description}`,
                      onclick: () => openForm(item) }),

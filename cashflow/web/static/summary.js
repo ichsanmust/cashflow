@@ -111,7 +111,7 @@ function renderNow(c) {
       used !== null && el("div", { class: `now-bar ${used > 100 && !isHidden() ? "over" : ""}`, "aria-hidden": "true" }, bar),
       el("div", { class: "now-foot" },
         el("span", { text: !c.count ? "Belum ada transaksi bulan ini" : used === null ? "Belum ada pemasukan" : `${percent(amountText(used))} pemasukan terpakai` }),
-        el("a", { class: "link", href: `/transactions?month=${c.month}`, text: c.count ? `${amountText(c.count)} transaksi ›` : "Tambah ›" }))),
+        el("a", { class: "link", href: `/transactions?month=${c.month}`, text: c.count ? `${amountText(c.count)} transaksi` : "Tambah transaksi" }))),
     card("in", "Masuk", c.in, versus(c.in, c.prev.in)),
     card("out", "Keluar", c.out, versus(c.out, c.prev.out)));
   $("now").title = c.prev.in || c.prev.out ? `Dibandingkan dengan bulan lalu sampai tanggal ${c.day}` : "";
@@ -128,8 +128,8 @@ function renderLatest(items, known) {
     return el("li", { class: known && !known.has(t.id) && "fresh" },
       el("a", { href: `/transactions?month=${at.slice(0, 7)}` },
         el("span", { class: "latest-desc", text: t.description }),
-        el("span", { class: `num ${income ? "up" : "down"}`, text: `${income ? "+" : "−"}${rp(t.total)}` }),
-        el("span", { class: "latest-sub", text: `${t.category || "Tanpa kategori"} · ${when}` })));
+        el("span", { class: income ? "num up" : "num", text: `${income ? "+" : "−"}${rp(t.total)}` }),
+        el("span", { class: "latest-sub", text: t.category || "Tanpa kategori" }), el("span", { class: "latest-sub num", text: when })));
   }));
 }
 

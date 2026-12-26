@@ -81,8 +81,8 @@ function paintSecret(key) {
   if (clear.checked) input.value = "";
   input.disabled = clear.checked;
   input.placeholder = clear.checked ? "akan dihapus saat Simpan"
-    : broken ? "tidak bisa dibaca lagi · isi ulang"
-    : set ? `tersimpan${tail ? ` ${tail}` : ""} · isi untuk mengganti` : "belum diisi";
+    : broken ? "tidak bisa dibaca lagi, isi ulang"
+    : set ? `tersimpan${tail ? ` ${tail}` : ""}, isi untuk mengganti` : "belum diisi";
   clear.closest("label").hidden = !(set || broken);
 }
 
@@ -177,7 +177,7 @@ function aiActiveCard(c) {
   return [
     el("div", { class: "llm-name", text: c.name }),
     el("div", { class: "llm-sub", text: c.model }),
-    el("div", { class: "llm-sub", text: `${KINDS[c.kind].label} · ${hostOf(c.base_url)} · thinking ${THINKING[c.thinking]}` }),
+    el("div", { class: "llm-sub", text: `${KINDS[c.kind].label}, ${hostOf(c.base_url)}, thinking ${THINKING[c.thinking]}` }),
     aiKeyWarning(c),
     el("div", { class: "actions" },
       el("button", { class: "btn", type: "button", text: "Tes baca gambar",
@@ -205,7 +205,7 @@ function aiTable(list) {
 
 function renderAi(list) {
   const active = list.find((c) => c.active);
-  $("ai-sum").textContent = `${list.length} koneksi · ${active ? active.name : "belum ada yang dipakai"}`;
+  $("ai-sum").textContent = `${list.length} koneksi, ${active ? `${active.name} dipakai` : "belum ada yang dipakai"}`;
   $("ai-active").replaceChildren(...(active ? aiActiveCard(active)
     : [el("div", { class: "muted", text: "Belum ada koneksi yang dipakai, jadi struk tidak bisa dibaca. Isi di Kelola koneksi AI." })]));
   say($("ai-active-msg"), "");
@@ -288,7 +288,7 @@ function editAi(c) {
         "Apakah model berpikir dulu sebelum menjawab. Bawaan model berarti pilihan ini tidak dikirim dan penyedia yang menentukan.",
         "Aktif lebih lambat dan lebih mahal. Kalau tes ditolak penyedia, pilih bawaan model."),
       aiField("api_key", "API key", el("input", { type: "password", autocomplete: "new-password", spellcheck: "false",
-        placeholder: c ? "tersimpan · isi untuk mengganti" : "" }),
+        placeholder: c ? "tersimpan, isi untuk mengganti" : "" }),
         "Kunci rahasia dari akun Anda di penyedia AI; pemakaian ditagih ke akun itu. Setelah disimpan, nilainya tidak ditampilkan lagi.",
         "disimpan terenkripsi"),
       msg),
@@ -414,7 +414,7 @@ function sampleRow(item) {
     el("td", { class: "muted num", text: when(item.occurred_at) }),
     el("td", { class: "r amount" },
       el("span", { class: "label", text: income ? "Pemasukan" : "Pengeluaran" }),
-      el("span", { class: `num ${income ? "up" : "down"}`, text: `${income ? "+" : "−"}${rp(item.total)}` })));
+      el("span", { class: income ? "num up" : "num", text: `${income ? "+" : "−"}${rp(item.total)}` })));
 }
 
 function table(heads, rows) {

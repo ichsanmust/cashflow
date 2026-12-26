@@ -19,8 +19,8 @@ export const rpShort = (n) => (on ? STARS : shortRp(n));
 /** Persentase juga membocorkan perbandingan masuk dan keluar. */
 export const percent = (text) => (on ? "**%" : `${text}%`);
 
-/** Warna sisa: tanpa angka, hijau atau merahnya pun tidak ditunjukkan. */
-export const signClass = (n) => (on || !n ? "" : n < 0 ? "down" : "up");
+/** Warna sisa: merah hanya saat minus; saat angka disembunyikan, merahnya juga tidak ditunjukkan. */
+export const signClass = (n) => (on || !n ? "" : n < 0 ? "down" : "");
 
 /** Panggil fn setiap pilihan berubah, supaya halaman menggambar ulang angkanya. */
 export const onPrivacy = (fn) => watchers.add(fn);
