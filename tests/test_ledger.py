@@ -101,3 +101,33 @@ def test_update_and_delete(session):
         ledger.delete(session, 999)
     with pytest.raises(ledger.NotFound):
         ledger.update(session, 999, tx, now=NOW)
+
+
+def test_category_totals_add_up_to_the_months(session):
+    for tx in (TxInput("in", at(2026, 1, 5), "gaji", 1_000_000, 30_000, "pajak", 3), TxInput("out", at(2026, 1, 6), "beras", 90_000, 1_000, None, 1),
+               TxInput("out", at(2026, 1, 7), "game", 50_000, category_id=2), TxInput("out", at(2026, 1, 8), "lama", 7_000),
+               TxInput("out", at(2026, 12, 31, 23, 59), "kopi", 20_000, category_id=2), TxInput("out", at(2027, 1, 1), "lewat", 1, category_id=1)):
+        ledger.create(session, tx, now=NOW)
+    r = ledger.year_summary(session, 2026, NOW)
+    assert [(c["id"], c["name"]) for c in r["categories"]] == [(1, "Living"), (2, "Playing"), (3, "Saving"), (None, "Tanpa kategori")]
+    by_id = {c["id"]: c for c in r["categories"]}
+    assert (by_id[1]["out"][0], by_id[2]["out"][0], by_id[2]["out"][11], by_id[None]["out"][0]) == (91_000, 50_000, 20_000, 7_000)
+    assert by_id[3]["in"][0] == 970_000 and by_id[3]["out"] == [0] * 12
+    for m in r["months"]:
+        for way in ("in", "out"):
+            assert sum(c[way][m["month"] - 1] for c in r["categories"]) == m[way]
+
+
+def test_only_categories_used_that_year_are_listed(session):
+    ledger.create(session, TxInput("out", at(2026, 1, 6), "beras", 90_000, category_id=1), now=NOW)
+    assert [c["id"] for c in ledger.year_summary(session, 2026, NOW)["categories"]] == [1]
+    assert ledger.year_summary(session, 2025, NOW)["categories"] == []
+
+
+def test_category_is_stored_by_every_way_in(session):
+    tx = TxInput("out", NOW, "kopi", 5_000, category_id=2)
+    t = ledger.create(session, tx, now=NOW)
+    ledger.create_many(session, [replace(tx, category_id=3), replace(tx, category_id=None)], now=NOW)
+    assert [r.category_id for r in session.query(Transaction).order_by(Transaction.id)] == [2, 3, None]
+    ledger.update(session, t.id, replace(tx, category_id=1), now=NOW)
+    assert t.category_id == 1

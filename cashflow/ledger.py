@@ -9,11 +9,12 @@ from dataclasses import dataclass
 from sqlalchemy import and_, insert, or_, select
 from sqlalchemy.orm import Session
 
-from cashflow.models import Transaction
+from cashflow.models import Category, Transaction
 from cashflow.money import MAX_AMOUNT, format_rp, parse_amount, total
 from cashflow.timeutil import month_range, wib_datetime, wib_ts, year_range
 
 TEXT_MAX = 255
+NO_CATEGORY = "Tanpa kategori"
 MIN_YEAR, MAX_YEAR = 2000, 2099
 _MIN_TS, _MAX_TS = year_range(MIN_YEAR)[0], year_range(MAX_YEAR)[1]
 
@@ -30,6 +31,7 @@ class TxInput:
     amount: int
     deduction: int = 0
     deduction_note: str | None = None
+    category_id: int | None = None     # wajib tidaknya diperiksa pemanggil: impor boleh kosong
 
 
 def _amount_problem(label: str, value, minimum: int, too_low: str) -> str | None:
@@ -75,6 +77,7 @@ def _apply(t: Transaction, tx: TxInput, now: int) -> None:
     t.deduction = tx.deduction
     # catatan tanpa potongan tidak punya arti, jadi tidak disimpan
     t.deduction_note = ((tx.deduction_note or "").strip() or None) if tx.deduction else None
+    t.category_id = tx.category_id
     t.updated_ts = now
 
 
@@ -101,7 +104,7 @@ def create_many(s: Session, txs: Iterable[TxInput], now: int) -> None:
         t = Transaction()
         _apply(t, tx, now)
         rows.append(dict(tx_type=t.tx_type, occurred_ts=t.occurred_ts, description=t.description, amount=t.amount,
-                         deduction=t.deduction, deduction_note=t.deduction_note, created_ts=now, updated_ts=now))
+                         deduction=t.deduction, deduction_note=t.deduction_note, category_id=t.category_id, created_ts=now, updated_ts=now))
     if rows:
         # render_nulls: tanpa ini baris dengan dan tanpa catatan dikirim terpisah-pisah
         s.execute(insert(Transaction).execution_options(render_nulls=True), rows)
@@ -189,6 +192,19 @@ def current_month(s: Session, now: int) -> dict:
             "prev": totals(_between(s, before, min(before + today.day * 86400, start)))}
 
 
+def _by_category(s: Session, by_month: dict[int, list[Transaction]]) -> list[dict]:
+    """Masuk dan keluar tiap bulan per kategori yang dipakai tahun itu; tanpa kategori paling akhir."""
+    names = [*s.execute(select(Category.id, Category.name).order_by(Category.id)).all(), (None, NO_CATEGORY)]
+    out = {i: {"id": i, "name": name, "in": [0] * 12, "out": [0] * 12} for i, name in names}
+    used = set()
+    for month, rows in by_month.items():
+        for t in rows:
+            key = t.category_id if t.category_id in out else None
+            used.add(key)
+            out[key][t.tx_type][month - 1] += total(t.tx_type, t.amount, t.deduction)
+    return [c for i, c in out.items() if i in used]
+
+
 def year_summary(s: Session, year: int, now: int) -> dict:
     """Total setahun, 12 bulan, daftar tahun yang punya data (ditambah tahun berjalan) terbaru dulu, dan total tiap tahun."""
     rows = _between(s, *year_range(year))
@@ -203,6 +219,7 @@ def year_summary(s: Session, year: int, now: int) -> dict:
         "years": sorted(by_year.keys() | {wib_datetime(now).year}, reverse=True),
         "totals": totals(rows),
         "months": [{"month": m, **totals(by_month[m]), "count": len(by_month[m])} for m in by_month],
+        "categories": _by_category(s, by_month),
         # tahun kosong di tengah tetap ada, supaya jarak di chart benar
         "yearly": [{"year": y, **totals(by_year.get(y, []))} for y in range(min(by_year), max(by_year) + 1)] if by_year else [],
     }

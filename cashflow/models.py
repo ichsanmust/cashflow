@@ -60,6 +60,15 @@ class UserSession(Base):
     expires_ts: Mapped[int] = mapped_column(BigInteger)
 
 
+class Category(Base):
+    """Pilihan kategori dari halaman Setting. Yang sudah dipakai tidak dihapus, hanya dinonaktifkan."""
+    __tablename__ = "categories"
+    __table_args__ = (UniqueConstraint("name"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(40))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
 class Transaction(Base):
     """Satu pemasukan atau pengeluaran. Total tidak disimpan: selalu dari cashflow.money.total."""
     __tablename__ = "transactions"
@@ -73,6 +82,7 @@ class Transaction(Base):
     deduction_note: Mapped[str | None] = mapped_column(String(255), nullable=True)
     draft_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # unik: satu draf, satu transaksi
     source_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)  # sha256 gambar
+    category_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)  # NULL: data lama
     created_ts: Mapped[int] = mapped_column(BigInteger)
     updated_ts: Mapped[int] = mapped_column(BigInteger)
 
@@ -102,5 +112,6 @@ class Draft(Base):
     printed_total: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     time_guessed: Mapped[bool] = mapped_column(Boolean, default=False)
     sender_fee: Mapped[bool] = mapped_column(Boolean, default=False)  # potongan dari AI ini bisa jadi admin pengirim
+    category_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # NULL: belum dipilih
     attempts: Mapped[int] = mapped_column(Integer, default=0)  # berapa kali app mati saat membuka gambarnya
     created_ts: Mapped[int] = mapped_column(BigInteger, index=True)  # waktu pesan di Telegram

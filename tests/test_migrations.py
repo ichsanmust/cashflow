@@ -9,7 +9,7 @@ from sqlalchemy import BigInteger, Float, create_engine, inspect, text
 import cashflow.models  # noqa: F401
 from cashflow.db import Base, run_migrations
 
-TABLES = {"settings", "bot_state", "users", "user_sessions", "transactions", "drafts", "ai_connections", "ai_usage"}
+TABLES = {"settings", "bot_state", "users", "user_sessions", "transactions", "drafts", "ai_connections", "ai_usage", "categories"}
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -23,6 +23,25 @@ def test_migration_matches_models(tmp_path):
         cols = {c["name"]: c["nullable"] for c in insp.get_columns(name)}
         assert cols == {c.name: c.nullable for c in table.columns}, name
     run_migrations(url)  # idempotent
+
+
+def test_categories_are_added_to_existing_data(tmp_path):
+    url = f"sqlite:///{tmp_path / 'm.db'}"
+    cfg = Config(str(ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(ROOT / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", url)
+    command.upgrade(cfg, "0008")
+    engine = create_engine(url)
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO transactions (id, tx_type, occurred_ts, description, amount, deduction, created_ts, updated_ts) "
+                       "VALUES (7, 'out', 1, 'kopi', 5000, 0, 1, 1)"))
+    for _ in range(2):
+        command.upgrade(cfg, "head")
+        with engine.connect() as c:
+            assert c.execute(text("SELECT id, description, category_id FROM transactions")).all() == [(7, "kopi", None)]
+            assert c.execute(text("SELECT id, name, active FROM categories")).all() == [
+                (1, "Living", 1), (2, "Playing", 1), (3, "Saving", 1)]
+        command.downgrade(cfg, "0008")
 
 
 def test_column_types_bigint_for_times():

@@ -8,9 +8,9 @@ import time
 
 from sqlalchemy import event
 
-from cashflow.models import AIUsage, Transaction
+from cashflow.models import AIUsage, Category, Transaction
 
-_WATCHED = (Transaction, AIUsage)   # yang tampil di halaman
+_WATCHED = (Transaction, AIUsage, Category)   # yang tampil di halaman
 
 QUEUE = 100
 RESYNC = {"type": "resync", "data": None}   # ada kabar yang terlewat: halaman memuat ulang datanya
@@ -66,7 +66,7 @@ class Progress:
 
 
 def watch(session_factory, hub: Hub, after=None) -> None:
-    """Setiap transaksi dan pemakaian AI yang tersimpan, dari web, bot, atau impor, dikabarkan setelah commit: ke browser,
+    """Setiap transaksi, kategori, dan pemakaian AI yang tersimpan, dari web, bot, atau impor, dikabarkan setelah commit: ke browser,
     dan lewat after() bila diisi."""
     def flushed(session, _):
         if any(isinstance(o, _WATCHED) for group in (session.new, session.dirty, session.deleted) for o in group):

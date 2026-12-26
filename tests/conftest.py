@@ -2,10 +2,11 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
 
-from cashflow import secret_box
+from cashflow import categories, secret_box
 from cashflow.auth import set_password
 from cashflow.config import Env
 from cashflow.db import init_db, make_engine, make_session_factory
+from cashflow.models import Category
 from cashflow.web.app import create_app
 
 NOW = 1798178400  # 25 Des 2026 13:00 WIB
@@ -27,7 +28,11 @@ def session_factory():
     # sync endpoints run in a threadpool, so the shared SQLite connection must allow it
     engine = make_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
     init_db(engine)
-    return make_session_factory(engine)
+    sf = make_session_factory(engine)
+    with sf() as s:   # di database asli diisi oleh migrasi
+        s.add_all(Category(id=i, name=name, active=True) for i, name in enumerate(categories.DEFAULTS, 1))
+        s.commit()
+    return sf
 
 
 @pytest.fixture
