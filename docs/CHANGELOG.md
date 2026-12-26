@@ -41,6 +41,7 @@ git log --oneline -- cashflow/auth.py
 
 ### Dokumen
 
+- Langkah lengkap memasang ulang atau memindahkan ketiga app ke VPS lain: mengambil data terbaru, menyiapkan VPS, prompt, isi ulang kunci, sampai verifikasi. Detail: [pindah-vps.md](pindah-vps.md)
 - Cashflow aktif di VPS sejak 2026-12-26 bersama dua app BTC, dengan data pindahan dari lokal. Data di VPS sekarang yang utama, jadi perubahan database wajib lewat `database/update/`.
 - Panduan VPS: Cashflow memakai alamat utama `<IP_VPS>.sslip.io`, dan app BTC memakai `btc-ai-bot.<IP_VPS>.sslip.io` dan `btc-trade-investment.<IP_VPS>.sslip.io`. Prompt agent menyesuaikan: `data/secret.key` tidak dibawa (token dan API key diisi ulang di Setting), dan swap dipasang dulu di VPS 2 GB. Detail: [deploy-vps.md](deploy-vps.md)
 - Desain dan rencana kategori transaksi. Detail: [spec](superpowers/specs/2026-12-26-kategori-design.md), [plan](superpowers/plans/2026-12-26-kategori.md).
