@@ -29,7 +29,7 @@ git log --oneline -- cashflow/auth.py
 
 ### Fitur
 
-- `5195fc6` Pesan bot Telegram dirapikan: judul kartu tebal dan memuat statusnya ("Pengeluaran tersimpan"), keterangan tepat di bawahnya, tabel hanya untuk waktu, kategori, dan angka, serta peringatan dan petunjuk sebagai teks biasa. Contoh ketikan dan chat ID bisa disalin dengan sekali ketuk, dan petunjuk biaya admin tidak lagi memakai contoh pajak. Tombol, alur, dan hitungan tidak berubah. Deploy: belum
+- `5195fc6` Pesan bot Telegram dirapikan: judul kartu tebal dan memuat statusnya ("Pengeluaran tersimpan"), keterangan tepat di bawahnya, tabel hanya untuk waktu, kategori, dan angka, serta peringatan dan petunjuk sebagai teks biasa. Contoh ketikan dan chat ID bisa disalin dengan sekali ketuk, dan petunjuk biaya admin tidak lagi memakai contoh pajak. Tombol, alur, dan hitungan tidak berubah. Deploy: lokal sejak 2026-12-26; VPS belum
 - `5f7e89e` Warna aksen diganti dari kuningan pucat ke emas pekat, dan hijau serta merah dibuat lebih menyala. Deploy: lokal sejak 2026-12-26; VPS belum
 - `ee937ea` Warna dark theme dirapikan memakai warna ikon app: kuningan untuk tombol utama, link, dan pilihan aktif; hijau untuk uang masuk; merah untuk minus, galat, dan hapus. Pengeluaran biasa memakai warna teks. Garis dan titik warna-warni di Setting serta gradasi biru di Resume dihapus. Deploy: lokal sejak 2026-12-26; VPS belum
 - `6c4cc9f` Tampilan proporsional di iPhone 15 Pro, Legion Tab Gen 3, dan desktop: tombol lebih kecil dengan area ketuk tetap 44px, ikon di menu bawah, ringkasan dan filter Transaksi lebih ringkas, dan transaksi terakhir di samping Resume pada layar lebar. Deploy: lokal sejak 2026-12-26; VPS belum
