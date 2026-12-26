@@ -87,13 +87,13 @@ Biarkan file itu kosong. App akan membuat tab-tabnya sendiri.
 4. Baca alamat email yang ditampilkan di bawahnya. Pastikan spreadsheet sudah dibagikan ke alamat itu sebagai Editor.
 5. Di daftar tahun, isi link spreadsheet untuk tahun itu di kotak yang sesuai.
 6. Klik **Simpan**.
-7. Klik **Sinkronkan sekarang**.
+7. Klik **Sinkronkan sekarang** untuk semua tahun, atau **Sinkronkan** di baris satu tahun saja.
 8. Tunggu sampai muncul waktu sinkron terakhir di setiap tahun. Buka spreadsheet itu di Google Sheets dan pastikan tab **Semua transaksi** dan tab bulan sudah terisi.
 
 ### Pilihan Sinkron otomatis
 
 - **Sinkron otomatis** menyala: app menyalin setiap perubahan transaksi sendiri, sekitar 10 detik sampai 1 menit setelah perubahan.
-- **Sinkron otomatis** mati: app hanya menyalin saat Anda menekan **Sinkronkan sekarang**.
+- **Sinkron otomatis** mati: app hanya menyalin saat Anda menekan **Sinkronkan sekarang** (semua tahun) atau **Sinkronkan** di baris satu tahun.
 
 Bila ingin mematikan pengiriman otomatis, hapus centang **Sinkron otomatis** lalu klik **Simpan**. Tombol **Sinkronkan sekarang** tetap ada.
 

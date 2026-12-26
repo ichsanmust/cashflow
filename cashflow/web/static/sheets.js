@@ -36,6 +36,7 @@ const rows = new Map();            // tahun -> baris
 let data = null;                   // jawaban server terakhir
 let turn = 0;                      // bertambah saat Simpan: jawaban GET yang lebih lama dibuang
 let loading = null, again = false, sending = false;
+let only = null;                   // tahun yang tombolnya ditekan; null berarti semua tahun
 
 const autoChanged = () => $("sheets-auto").checked !== data.auto;
 const linkChanged = (row) => row.input.value.trim() !== row.link;
@@ -48,34 +49,35 @@ function yearRow(year) {
                               spellcheck: "false", placeholder: "isi link spreadsheet" });
   const open = el("a", { class: "btn", target: "_blank", rel: "noopener", text: "Buka",
                          "aria-label": `Buka spreadsheet ${year}`, hidden: true });
-  const status = el("div", { class: "sheets-status" });
-  const node = el("div", { class: "field sheets-year" },
-    el("label", { for: id, class: "num", text: String(year) }),
-    el("div", { class: "sheets-link" }, input, open),
-    el("p", { class: "error", "data-error": `links.${year}`, role: "alert" }), status);
-  return { year, node, input, open, status, link: "", shown: "", approve: null };
+  const syncBtn = el("button", { class: "btn", type: "button", text: "Sinkronkan", "aria-label": `Sinkronkan ${year}`,
+                                 hidden: true, disabled: true, onclick: (ev) => sync(ev.currentTarget, null, year) });
+  const count = el("td", { class: "r num sheets-count" });
+  const last = el("td", { class: "num sheets-last" });
+  const status = el("div", { class: "sheets-status" });   // masalah tahun ini, di bawah link-nya
+  const node = el("tr", {},
+    el("th", { scope: "row", class: "num" }, el("label", { for: id, text: String(year) })),
+    el("td", { class: "sheets-link" }, el("div", { class: "field" }, input,
+      el("p", { class: "error", "data-error": `links.${year}`, role: "alert" })), status),
+    count, last, el("td", { class: "sheets-btns" }, el("div", {}, open, syncBtn)));
+  return { year, node, input, open, syncBtn, count, last, status, link: "", shown: "", approve: null };
 }
 
-const lastLine = (last) => el("p", { class: "note", text: last
-  ? `${when(last.at)} (${last.how === "manual" ? "manual" : "otomatis"}) · ${last.count} transaksi` : "Belum pernah" });
+function lastText(y) {
+  if (y.last) return `${when(y.last.at)} · ${y.last.how === "manual" ? "manual" : "otomatis"}`;
+  return y.state === "no_link" ? "Belum ada link" : "Belum pernah";
+}
 
 function statusParts(row, y) {
   row.approve = null;
-  if (y.state === "no_link") {
-    return [el("p", { class: "note", text: y.count ? `Belum ada link · ${y.count} transaksi belum di-backup` : "Belum ada link" })];
-  }
   if (y.state === "blocked") {
     row.approve = el("button", { class: "btn", type: "button", text: "Tetap sinkronkan",
                                  onclick: (ev) => sync(ev.currentTarget, { [y.year]: y.missing }) });
     return [el("p", { class: "error", role: "alert",
-      text: `${y.missing} transaksi di Sheets sudah tidak ada di app. Sinkron dihentikan supaya bisa Anda periksa dulu.` }),
-      lastLine(y.last), row.approve];
+      text: `${y.missing} transaksi di Sheets sudah tidak ada di app. Sinkron dihentikan supaya bisa Anda periksa dulu.` }), row.approve];
   }
-  if (y.state === "error") return [el("p", { class: "error", role: "alert", text: y.message }), lastLine(y.last)];
-  if (y.state === "pending" && y.last) {
-    return [el("p", { class: "note", text: "Ada perubahan yang belum disinkronkan" }), lastLine(y.last)];
-  }
-  return [lastLine(y.last)];
+  if (y.state === "error") return [el("p", { class: "error", role: "alert", text: y.message })];
+  if (y.state === "pending" && y.last) return [el("p", { class: "note", text: "Ada perubahan yang belum disinkronkan" })];
+  return [];
 }
 
 /** `sent`: isian yang baru disimpan (tahun -> teks); yang tidak diubah lagi sejak itu mengikuti server. */
@@ -83,12 +85,14 @@ function paintRow(row, y, sent) {
   const follow = !linkChanged(row) || (sent && row.input.value === sent.get(row.year));
   row.link = y.link;
   if (follow && row.input.value !== y.link) row.input.value = y.link;
-  row.open.hidden = !y.link;
+  row.open.hidden = row.syncBtn.hidden = !y.link;
   if (y.link) row.open.setAttribute("href", y.link);
   else row.open.removeAttribute("href");
   const shown = JSON.stringify([y.state, y.count, y.message, y.missing, y.last]);
   if (shown !== row.shown) {   // tombol yang sedang difokus tidak diganti tanpa perlu
     row.shown = shown;
+    row.count.textContent = String(y.count);
+    row.last.textContent = lastText(y);
     row.status.replaceChildren(...statusParts(row, y));
   }
 }
@@ -133,11 +137,14 @@ function blocker() {
 function paintButtons() {
   if (!data) return;
   const why = blocker(), running = data.running || sending, btn = $("sheets-sync");
+  if (!running) only = null;
   btn.disabled = running || why !== "";
-  btn.classList.toggle("is-busy", running);
-  btn.textContent = running ? "Menyinkronkan…" : "Sinkronkan sekarang";
+  btn.classList.toggle("is-busy", running && only === null);
+  btn.textContent = running && only === null ? "Menyinkronkan…" : "Sinkronkan sekarang";
   $("sheets-why").textContent = running ? "" : why;
   for (const row of rows.values()) {
+    row.syncBtn.disabled = running || why !== "";
+    row.syncBtn.classList.toggle("is-busy", running && only === row.year);
     if (row.approve) row.approve.disabled = running || dirty();
   }
 }
@@ -228,14 +235,15 @@ async function save(ev) {
 }
 
 /** Tidak menunggu sinkron selesai; jalannya dikabarkan server. */
-async function sync(btn, approve) {
+async function sync(btn, approve, year = null) {
   if (sending || btn.disabled) return;
   const msg = $("sheets-msg");
   say(msg, "");
   sending = true;
+  only = year;
   paintButtons();
   try {
-    await api("/api/sheets/sync", { body: approve ? { approve } : {} });
+    await api("/api/sheets/sync", { body: { ...(approve && { approve }), ...(year && { years: [String(year)] }) } });
     turn++;
     data.running = true;
   } catch (e) {

@@ -515,11 +515,42 @@ details.section > summary .aside { margin-left: auto; }
 .sheets-share { margin-bottom: 14px; }
 .sheets-share .note { margin: 0 0 6px; }
 .sheets-email { min-width: 0; overflow-wrap: anywhere; font-weight: 600; user-select: all; }
-.sheets-year label { font-weight: 700; }
-.sheets-link { display: flex; gap: 8px; }
-.sheets-link input { flex: 1; min-width: 0; }
-.sheets-link .btn { flex: none; align-self: center; }
+.sheets-table { margin-bottom: 14px; font-size: var(--fs-sm); }
+.sheets-table th, .sheets-table td { padding: 6px 12px 6px 0; white-space: nowrap; }
+.sheets-table th:last-child, .sheets-table td:last-child { padding-right: 0; }
+.sheets-table tbody th { color: var(--text); font-size: var(--fs-sm); font-weight: 700; letter-spacing: 0; }
+.sheets-table tbody tr:last-child th { border-bottom: 0; }
+.sheets-table .sheets-link { width: 100%; white-space: normal; }
+.sheets-link .field { margin: 0; gap: 0; }
+.sheets-link input { width: 100%; min-width: 0; padding: 6px 10px; text-overflow: ellipsis; }
+.sheets-last { color: var(--muted); font-size: var(--fs-xs); }
+.sheets-table .btn { min-height: 32px; padding: 0 12px; font-size: var(--fs-xs); }
+.sheets-btns div { display: flex; justify-content: flex-end; gap: 6px; }
+.sheets-btns .is-busy { position: relative; color: transparent; }   /* lebar tetap, supaya kolomnya tidak bergeser */
+.sheets-btns .is-busy::before { position: absolute; inset: 0; margin: auto; border-color: var(--text); border-right-color: transparent; }
 .sheets-status { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; overflow-wrap: anywhere; }
+.sheets-status:not(:empty) { margin-top: 6px; }
+@media (min-width: 768px) { .sheets-link input { font-size: var(--fs-sm); } }
+@media (max-width: 767px) {   /* dua baris per tahun: keterangan, lalu link dan Buka */
+  .sheets-table, .sheets-table tbody { display: block; }
+  .sheets-table thead { display: none; }
+  .sheets-table tbody tr {
+    display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center;
+    padding: 10px 0; border-bottom: 1px solid var(--line);
+  }
+  .sheets-table tbody tr:last-child { border-bottom: 0; }
+  .sheets-table tbody th, .sheets-table tbody td { padding: 0; border: 0; }
+  .sheets-table .sheets-count { order: 1; color: var(--muted); font-size: var(--fs-xs); text-align: left; }
+  .sheets-count::after { content: " transaksi"; }
+  .sheets-table .sheets-last { order: 2; margin-left: auto; }
+  .sheets-table .sheets-link { display: contents; }
+  .sheets-link .field { order: 3; flex: 1 1 40%; min-width: 0; }
+  .sheets-table .sheets-btns { order: 4; align-self: flex-start; }
+  .sheets-table .sheets-btns:has([hidden]) { display: none; }
+  .sheets-link .sheets-status { order: 5; flex: 1 0 100%; margin: 0; }
+  .sheets-status:empty { display: none; }
+  .sheets-table .btn { min-height: 44px; }
+}
 .sheets-status p { margin: 0; }
 #sheets-why { margin: 8px 0 0; }
 #sheets-why:empty { display: none; }
