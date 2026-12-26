@@ -29,7 +29,7 @@ git log --oneline -- cashflow/auth.py
 
 ### Fitur
 
-- `16a285a..b5f5372` Backup transaksi ke Google Sheets, satu file per tahun dengan tab per bulan, sinkron otomatis atau lewat tombol di Setting. Detail: [panduan](backup-google-sheets.md). Deploy: belum
+- `16a285a..b5f5372` Backup transaksi ke Google Sheets, satu file per tahun dengan tab per bulan, sinkron otomatis atau lewat tombol di Setting. Sudah dicoba dengan Google sungguhan memakai data 2024. Detail: [panduan](backup-google-sheets.md). Deploy: lokal sejak 2026-12-26; VPS belum
 
 ### Dokumen
 
