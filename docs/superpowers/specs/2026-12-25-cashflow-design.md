@@ -1,6 +1,6 @@
 # Desain: App Cashflow
 
-Status: Selesai (2026-12-25, commit `47b4319..8ee215a`; aktif di lokal, VPS belum)
+Status: Selesai (2026-12-25, commit `47b4319..8ee215a`; aktif di lokal, VPS sejak 2026-12-26)
 Tanggal: 2026-12-25
 
 Tanda **[P]** = keputusan pemilik. Tanda **[U]** = usulan Claude yang boleh dikoreksi.

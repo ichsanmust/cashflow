@@ -48,14 +48,14 @@ Bug fix:
 
 | Tanggal | Topik | Spec | Plan | Status | Commit |
 |---|---|---|---|---|---|
-| 2026-12-25 | Cashflow: catat pemasukan dan pengeluaran lewat bot Telegram, resume bulanan dan tahunan di web | [specs/2026-12-25-cashflow-design.md](specs/2026-12-25-cashflow-design.md) | [plans/2026-12-25-cashflow.md](plans/2026-12-25-cashflow.md) | Selesai (2026-12-25); aktif di lokal, VPS belum | `47b4319..8ee215a` |
-| 2026-12-26 | Backup transaksi ke Google Sheets, satu arah dari app, satu file per tahun dengan tab per bulan | [specs/2026-12-26-backup-google-sheets-design.md](specs/2026-12-26-backup-google-sheets-design.md) | [plans/2026-12-26-backup-google-sheets.md](plans/2026-12-26-backup-google-sheets.md) | Selesai (2026-12-26); aktif di lokal, VPS belum | `16a285a..b5f5372` |
-| 2026-12-26 | Kategori transaksi: tabel master di Setting, wajib untuk transaksi baru, dengan filter, total di Resume, impor, dan Google Sheets | [specs/2026-12-26-kategori-design.md](specs/2026-12-26-kategori-design.md) | [plans/2026-12-26-kategori.md](plans/2026-12-26-kategori.md) | Selesai (2026-12-26); aktif di lokal, VPS belum | `2b17ef9..e05a4cd` |
+| 2026-12-25 | Cashflow: catat pemasukan dan pengeluaran lewat bot Telegram, resume bulanan dan tahunan di web | [specs/2026-12-25-cashflow-design.md](specs/2026-12-25-cashflow-design.md) | [plans/2026-12-25-cashflow.md](plans/2026-12-25-cashflow.md) | Selesai (2026-12-25); aktif di lokal, VPS sejak 2026-12-26 | `47b4319..8ee215a` |
+| 2026-12-26 | Backup transaksi ke Google Sheets, satu arah dari app, satu file per tahun dengan tab per bulan | [specs/2026-12-26-backup-google-sheets-design.md](specs/2026-12-26-backup-google-sheets-design.md) | [plans/2026-12-26-backup-google-sheets.md](plans/2026-12-26-backup-google-sheets.md) | Selesai (2026-12-26); aktif di lokal, VPS sejak 2026-12-26 | `16a285a..b5f5372` |
+| 2026-12-26 | Kategori transaksi: tabel master di Setting, wajib untuk transaksi baru, dengan filter, total di Resume, impor, dan Google Sheets | [specs/2026-12-26-kategori-design.md](specs/2026-12-26-kategori-design.md) | [plans/2026-12-26-kategori.md](plans/2026-12-26-kategori.md) | Selesai (2026-12-26); aktif di lokal, VPS sejak 2026-12-26 | `2b17ef9..e05a4cd` |
 
 ## Daftar bug fix
 
 | Tanggal | Bug | Catatan | Status | Commit |
 |---|---|---|---|---|
-| 2026-12-25 | Update dan rollback di VPS tetap lanjut walaupun backup gagal | [fixes/2026-12-25-update-lanjut-saat-backup-gagal.md](fixes/2026-12-25-update-lanjut-saat-backup-gagal.md) | Aktif di lokal sejak 2026-12-25; VPS belum | `2e0a912` |
-| 2026-12-25 | Restore backup lama membuat aplikasi gagal start | [fixes/2026-12-25-restore-backup-lama.md](fixes/2026-12-25-restore-backup-lama.md) | Aktif di lokal sejak 2026-12-25; VPS belum | `45e4278` |
-| 2026-12-25 | Lima kekurangan kecil versi pertama: database menggantung, ketikan bot, isian form, kartu lama, memori impor | [fixes/2026-12-25-kekurangan-kecil.md](fixes/2026-12-25-kekurangan-kecil.md) | Aktif di lokal sejak 2026-12-25; VPS belum | `3b26c97` |
+| 2026-12-25 | Update dan rollback di VPS tetap lanjut walaupun backup gagal | [fixes/2026-12-25-update-lanjut-saat-backup-gagal.md](fixes/2026-12-25-update-lanjut-saat-backup-gagal.md) | Aktif di lokal sejak 2026-12-25; VPS sejak 2026-12-26 | `2e0a912` |
+| 2026-12-25 | Restore backup lama membuat aplikasi gagal start | [fixes/2026-12-25-restore-backup-lama.md](fixes/2026-12-25-restore-backup-lama.md) | Aktif di lokal sejak 2026-12-25; VPS sejak 2026-12-26 | `45e4278` |
+| 2026-12-25 | Lima kekurangan kecil versi pertama: database menggantung, ketikan bot, isian form, kartu lama, memori impor | [fixes/2026-12-25-kekurangan-kecil.md](fixes/2026-12-25-kekurangan-kecil.md) | Aktif di lokal sejak 2026-12-25; VPS sejak 2026-12-26 | `3b26c97` |

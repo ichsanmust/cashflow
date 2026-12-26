@@ -1,6 +1,6 @@
 # Lima kekurangan kecil versi pertama
 
-Status: Aktif di lokal sejak 2026-12-25 (commit `3b26c97`); VPS belum
+Status: Aktif di lokal sejak 2026-12-25 (commit `3b26c97`); VPS sejak 2026-12-26
 
 Kelimanya sudah diketahui saat versi pertama selesai (daftar di akhir [plan](../plans/2026-12-25-cashflow.md)), ditemukan lewat review kode, bukan dari kejadian saat dipakai. Data yang sudah tersimpan tidak terpengaruh.
 
