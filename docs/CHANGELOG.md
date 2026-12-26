@@ -29,6 +29,7 @@ git log --oneline -- cashflow/auth.py
 
 ### Perbaikan bug
 
+- `b639b42` Tombol di Setting → Widget iPhone tidak lagi menempel: Salin skrip, Ganti token, dan Cabut token sebaris di semua ukuran, dan token baru tampil di bawahnya. Deploy: belum
 - `fa89292` Skrip widget iPhone tidak lagi gagal saat pertama dijalankan. Skrip yang sudah ada di Scriptable perlu disalin ulang. Detail: [catatan](superpowers/fixes/2026-12-26-widget-simpanan-kosong.md). Deploy: belum
 
 ### Fitur
