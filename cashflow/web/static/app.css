@@ -505,6 +505,13 @@ details.section > summary .aside { margin-left: auto; }
 
 /* ---- setting: backup ke Google Sheets (sheets.js) ---- */
 .field input[type="file"] { width: 100%; min-width: 0; font-size: var(--fs-sm); cursor: pointer; }
+.field input[type="file"]::file-selector-button {
+  margin-right: 10px; padding: 4px 12px; border: 1px solid var(--line-strong); border-radius: 999px;
+  background: var(--surface-hover); color: var(--text); font: inherit; cursor: pointer;
+}
+#sheets-box > summary { flex-wrap: nowrap; }
+#sheets-box > summary > * { flex: 1 1 0; min-width: 0; }
+#sheets-sum { text-align: right; }
 .sheets-share { margin-bottom: 14px; }
 .sheets-share .note { margin: 0 0 6px; }
 .sheets-email { min-width: 0; overflow-wrap: anywhere; font-weight: 600; user-select: all; }
