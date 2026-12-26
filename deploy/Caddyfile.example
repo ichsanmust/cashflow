@@ -3,7 +3,7 @@
 # jangan menyalin file ini: tambahkan blok di bawah ke /etc/caddy/Caddyfile tanpa mengubah blok lama.
 # Setelah mengubah: sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
 # max_size 11MB diperlukan untuk upload struk di web (maksimal 10 MB) dan impor CSV.
-cash.203.0.113.10.sslip.io {
+203.0.113.10.sslip.io {
     encode gzip
     request_body {
         max_size 11MB

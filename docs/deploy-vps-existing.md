@@ -4,7 +4,7 @@ Untuk VPS yang **sudah** menjalankan btc-ai-bot (port 8001) dan btc-trade-invest
 
 | | App lama (sudah ada, jangan disentuh) | Cashflow (baru) |
 |---|---|---|
-| Alamat | sesuai blok yang sudah ada di Caddyfile | `https://cash.<IP_VPS>.sslip.io` |
+| Alamat | sesuai blok yang sudah ada di Caddyfile | `https://<IP_VPS>.sslip.io` |
 | Port lokal | `127.0.0.1:8001` dan `127.0.0.1:8002` | `127.0.0.1:8003` |
 | Folder | `/opt/btc-ai-bot`, `/opt/btc-trade-investment` | `/opt/cashflow` |
 | User Linux | `btcbot`, `btcti` | `cashflow` |
@@ -12,7 +12,7 @@ Untuk VPS yang **sudah** menjalankan btc-ai-bot (port 8001) dan btc-trade-invest
 | Database | `btc_ai_bot`, `btc_trade_investment` | `cashflow` / `cashflow_user` (server MySQL yang sama) |
 | Reverse proxy | blok Caddy yang sudah ada | **blok baru ditambahkan** di Caddyfile yang sama |
 
-`<IP_VPS>` adalah IP publik VPS, mis. `203.0.113.10`, sehingga alamat barunya `cash.203.0.113.10.sslip.io`. Subdomain sslip.io otomatis mengarah ke IP yang sama tanpa setting DNS; Caddy mengambil sertifikat HTTPS terpisah untuknya. Aplikasi tidak bisa dipasang di sub-path (`.../cash`) karena halaman memakai path absolut (`/static`, `/api`).
+`<IP_VPS>` adalah IP publik VPS, mis. `203.0.113.10`, sehingga alamat Cashflow `203.0.113.10.sslip.io` (alamat utama). App BTC memakai subdomain di IP yang sama, `btc-ai-bot.203.0.113.10.sslip.io` dan `btc-trade-investment.203.0.113.10.sslip.io`. Nama sslip.io otomatis mengarah ke IP di dalamnya tanpa setting DNS; Caddy mengambil sertifikat HTTPS terpisah untuk tiap alamat. Aplikasi tidak bisa dipasang di sub-path (`.../cash`) karena halaman memakai path absolut (`/static`, `/api`).
 
 Cashflow hanya butuh koneksi HTTPS **keluar** (`api.telegram.org` dan penyedia AI). Tidak ada webhook dan tidak ada port baru yang dibuka. Gambar struk tidak disimpan di VPS.
 
@@ -66,7 +66,7 @@ done
 
 **Tanyakan ke pemilik sebelum eksekusi:**
 
-1. Konfirmasi alamat `cash.<IP_VPS>.sslip.io` (atau subdomain lain).
+1. Konfirmasi alamat `<IP_VPS>.sslip.io` (atau subdomain lain).
 2. Alamat repo (`<URL_REPO>`, repo **private**). Pemilik yang menyiapkan aksesnya (deploy key, Tahap 2).
 3. Boleh membuat password DB acak (tidak ditampilkan, hanya di `.env`)?
 4. Isi database: impor dari Mac, atau mulai kosong?
@@ -109,7 +109,7 @@ Simpan semua hasil health (lokal dan publik) untuk dibandingkan di Tahap 6, sete
 - `caddy` atau `mysql` tidak `active`.
 - `python3 --version` < 3.11 (mis. Ubuntu 22.04 bawaan 3.10): usulkan Python 3.12 dari PPA deadsnakes (perintahnya di Tahap 1), tunggu persetujuan, lalu pakai `python3.12 -m venv .venv` di Tahap 2. Python sistem jangan diganti (app lain memakainya).
 - Port **8003** sudah dipakai proses lain → pilih port kosong lain (jangan 8001 atau 8002), lalu pakai port itu di `APP_PORT` (Tahap 2) dan di blok Caddy (Tahap 5).
-- `/etc/caddy/Caddyfile` sudah punya blok `cash.<IP_VPS>.sslip.io`, atau user `cashflow` / folder `/opt/cashflow` / database `cashflow` sudah ada (instalasi sebelumnya): tanyakan apakah dilanjutkan atau dibersihkan dulu.
+- `/etc/caddy/Caddyfile` sudah punya blok `<IP_VPS>.sslip.io`, atau user `cashflow` / folder `/opt/cashflow` / database `cashflow` sudah ada (instalasi sebelumnya): tanyakan apakah dilanjutkan atau dibersihkan dulu.
 - `api.telegram.org` gagal: bot tidak akan jalan. Laporkan ke pemilik.
 - `df -h /` kolom *Avail* < 2 GB: laporkan ke pemilik; disk dipakai bersama database app lain.
 - `free -h` kolom *available* < 600 MB (service ini dibatasi 512 MB): usulkan swap (lihat Lampiran A) dan tunggu persetujuan.
@@ -246,10 +246,10 @@ sudo -u cashflow .venv/bin/python scripts/db.py apply
 Setelah impor:
 
 - Akun login sama dengan di Mac (Tahap 4 dilewati). Cek daftar user di Tahap 4: bila ada user tes `dev`, **STOP** dan ganti password-nya dengan perintah di Tahap 4 sebelum aplikasi dibuka ke publik.
-- Token bot dan API key ikut terbawa dalam bentuk terenkripsi, dan baru bisa dibaca bila `data/secret.key` dari Mac juga dipindahkan. Bila tidak dipindahkan, pemilik mengisi keduanya lagi di Setting.
+- Token bot, API key AI, dan file kunci Google Sheets (bila dipakai) tidak terbaca karena `data/secret.key` dari Mac tidak dibawa. Itu wajar: pemilik mengisi ulang ketiganya di Setting (Tahap 6), dan app membuat kunci baru sendiri saat pertama disimpan. Transaksi dan data lain tetap terbaca.
 - Setelah pemilik memastikan datanya benar, hapus `~/cashflow_full.sql.gz` di VPS.
 
-Memindahkan kunci enkripsi (opsional, **pemilik sendiri**). Di Mac:
+Memindahkan kunci enkripsi: **dilewati** kecuali pemilik meminta. Hanya berguna supaya token dan API key tidak perlu diisi ulang, dan harus sebelum ada yang disimpan di Setting VPS. Pemilik menjalankannya sendiri di Mac:
 
 ```bash
 scp data/secret.key <user_ssh>@<IP_VPS>:cashflow-secret.key
@@ -314,17 +314,17 @@ Perintah dengan `--username admin` tidak menghapus user `dev`: itu hanya membuat
 
 ## Tahap 5: Tambah Blok Caddy (tanpa mengganggu app lain)
 
-Ganti `203.0.113.10` di baris pertama dengan IP publik VPS. Blok ini berhenti sendiri bila blok cashflow sudah ada; dalam hal itu ubah blok cashflow itu saja.
+Ganti `203.0.113.10` di baris pertama dengan IP publik VPS. Blok ini berhenti sendiri bila alamat utama `<IP_VPS>.sslip.io` sudah dipakai. Bila itu blok cashflow, ubah blok itu saja; bila milik app lain, jangan diubah dan tanyakan pemilik.
 
 ```bash
 IP_VPS=203.0.113.10
 PORT="$(sudo sed -n 's/^APP_PORT=//p' /opt/cashflow/.env)"
 sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak-$(date +%F-%H%M)
-if sudo grep -q "cash.${IP_VPS}.sslip.io" /etc/caddy/Caddyfile; then echo "STOP: blok cashflow sudah ada"; else
+if sudo grep -qE "^${IP_VPS//./\\.}\.sslip\.io([ ,{]|$)" /etc/caddy/Caddyfile; then echo "STOP: alamat utama sudah dipakai di Caddyfile"; else
 sudo tee -a /etc/caddy/Caddyfile >/dev/null <<CADDY
 
 # Cashflow - ditambahkan berdampingan dengan app lain
-cash.${IP_VPS}.sslip.io {
+${IP_VPS}.sslip.io {
     encode gzip
     request_body {
         max_size 11MB
@@ -346,7 +346,7 @@ sudo systemctl reload caddy
 
 Bila `validate` gagal: **jangan reload**. Perbaiki atau hapus blok cashflow yang baru ditambahkan (backup tadi dipakai sebagai pembanding), validate lagi, dan laporkan errornya.
 
-Sertifikat subdomain baru bisa butuh beberapa puluh detik: `sudo journalctl -u caddy -n 50 --no-pager`.
+Sertifikat alamat baru bisa butuh beberapa puluh detik: `sudo journalctl -u caddy -n 50 --no-pager`.
 
 ---
 
@@ -359,14 +359,14 @@ Ganti `<IP_VPS>`:
 ```bash
 PORT="$(sudo sed -n 's/^APP_PORT=//p' /opt/cashflow/.env)"
 curl -s "http://127.0.0.1:${PORT}/api/health"; echo
-curl -s -o /dev/null -w "cashflow publik: %{http_code}\n" https://cash.<IP_VPS>.sslip.io/login
+curl -s -o /dev/null -w "cashflow publik: %{http_code}\n" https://<IP_VPS>.sslip.io/login
 sudo journalctl -u cashflow -n 50 --no-pager
 free -h
 ```
 
 Harus: health `"status":"ok"` dengan `db` = true, dan alamat publik `200`. Ulangi **cek kesehatan semua app** dan dua perintah health publik app BTC dari Tahap 0; **hasil app lain harus sama seperti di Tahap 0**. Kalau berubah, STOP dan laporkan.
 
-Pemilik lalu membuka `https://cash.<IP_VPS>.sslip.io`, login, dan di **Setting**:
+Pemilik lalu membuka `https://<IP_VPS>.sslip.io`, login, dan di **Setting**:
 
 1. Token bot (bot **baru** dari @BotFather, bukan token app BTC), nyalakan **Bot aktif**, lalu **Simpan**. Bot di Mac harus sudah mati: satu token tidak bisa dibaca dua aplikasi.
 2. Kirim `/start` ke bot, salin chat ID ke Setting, **Simpan**, tekan **Tes kirim Telegram**.
@@ -504,7 +504,7 @@ Lalu hapus salinan sementaranya di VPS: `rm ~/cashflow-secret.key`. Tanpa kunci 
 ```bash
 sudo systemctl disable --now cashflow
 sudo rm /etc/systemd/system/cashflow.service && sudo systemctl daemon-reload
-# hapus blok "cash.<IP_VPS>.sslip.io { ... }" dari Caddyfile saja (jangan kembalikan backup lama: blok app lain bisa ikut hilang), lalu:
+# hapus blok "<IP_VPS>.sslip.io { ... }" dari Caddyfile saja (jangan kembalikan backup lama: blok app lain bisa ikut hilang), lalu:
 sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
 ```
 
@@ -537,8 +537,8 @@ Lewati bila `swapon --show` sudah menampilkan swap.
 | App lain ikut tidak bisa diakses | Caddyfile berubah di luar blok cashflow | bandingkan dengan backup, hapus atau perbaiki blok cashflow saja, validate, `sudo systemctl reload caddy`; laporkan ke pemilik |
 | `502 Bad Gateway` di alamat aplikasi | aplikasi tidak jalan / port beda dengan blok Caddy | `systemctl status cashflow`; samakan `APP_PORT` di `.env` dengan `reverse_proxy` |
 | `address already in use` di log | port 8003 dipakai proses lain | pilih port lain (bukan 8001 atau 8002) di `.env` dan blok Caddy, restart cashflow, reload Caddy |
-| Sertifikat subdomain tidak terbit | IP di nama sslip.io salah | pastikan `cash.<IP_VPS>.sslip.io` memakai IP publik VPS yang benar |
-| Login / Setting dibalas 403 | dibuka lewat alamat lain (IP langsung) | selalu buka lewat `https://cash.<IP_VPS>.sslip.io` |
+| Sertifikat tidak terbit | IP di nama sslip.io salah | pastikan `<IP_VPS>.sslip.io` memakai IP publik VPS yang benar |
+| Login / Setting dibalas 403 | dibuka lewat alamat lain (IP langsung) | selalu buka lewat `https://<IP_VPS>.sslip.io` |
 | Login berhasil lalu keluar lagi | akses lewat HTTP dengan `COOKIE_SECURE=true` | akses lewat HTTPS |
 | `Access denied for user 'cashflow_user'` | password `.env` tidak sama dengan MySQL | ulangi blok database Tahap 2 (password baru, `.env` ditulis ulang), restart cashflow |
 | Setting: kunci enkripsi tidak bisa dibuat | folder `data/` belum ada atau bukan milik `cashflow` | `sudo install -d -m 700 -o cashflow -g cashflow /opt/cashflow/data`, restart cashflow |

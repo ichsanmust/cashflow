@@ -20,13 +20,13 @@ Bila ingin membawa data dari Mac: matikan **Bot aktif** di Setting aplikasi Mac 
 scp "$(ls database/init/*_full.sql.gz | tail -1)" <user_ssh>@<IP_VPS>:cashflow_full.sql.gz
 ```
 
-`data/secret.key` hanya dipindahkan bila token bot dan API key AI tidak ingin diketik ulang di VPS; caranya ada di panduan deploy, Tahap 2.
+`data/secret.key` tidak dikirim. Akibatnya token bot, API key AI, dan file kunci Google Sheets (bila dipakai) diisi ulang di Setting setelah app jalan; transaksi dan data lain tetap terbaca.
 
 ---
 
 ## Prompt 1: deploy pertama
 
-Isi lima baris di bagian PILIHAN.
+Isi bagian PILIHAN (ganti semua `<...>`).
 
 ```text
 Deploy aplikasi Cashflow di VPS ini.
@@ -38,6 +38,7 @@ PILIHAN
   pakai docs/deploy-vps-existing.md
 - IP publik VPS: <IP_VPS>
 - Alamat repo (private): <URL_REPO>
+- Alamat app: https://<IP_VPS>.sslip.io (alamat utama)
 - Isi database: <impor | kosong>   (impor = file ~/cashflow_full.sql.gz yang sudah saya kirim)
 - Backup harian: <ya | tidak>
 
@@ -56,8 +57,10 @@ LANGKAH
 
 ATURAN
 - Jangan menampilkan isi .env, password, token Telegram, API key, data/secret.key, isi file dump, atau data
-  transaksi. Password login saya ketik sendiri; cukup beri saya perintahnya. File kunci saya pindahkan sendiri.
+  transaksi. Password login saya ketik sendiri; cukup beri saya perintahnya. File kunci dari Mac
+  tidak saya bawa: jangan memintanya, saya isi ulang token dan API key di Setting.
 - Jangan menjalankan scripts/seed_dev.py atau pytest di VPS.
+- RAM VPS 2 GB atau kurang: setelah Tahap 0 disetujui, pasang swap 2 GB (Lampiran A) sebelum tahap lain.
 - Port 8003 dan 3306 tidak boleh terbuka ke publik.
 - Jangan menghapus database, user, folder, atau file dump tanpa persetujuan saya.
 - Untuk "existing": ikuti bagian "Peta aplikasi di VPS" di docs/deploy-vps-existing.md. Jangan menyentuh atau

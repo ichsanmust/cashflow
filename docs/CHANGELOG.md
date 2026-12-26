@@ -41,6 +41,7 @@ git log --oneline -- cashflow/auth.py
 
 ### Dokumen
 
+- Panduan VPS: Cashflow memakai alamat utama `<IP_VPS>.sslip.io`, dan app BTC memakai `btc-ai-bot.<IP_VPS>.sslip.io` dan `btc-trade-investment.<IP_VPS>.sslip.io`. Prompt agent menyesuaikan: `data/secret.key` tidak dibawa (token dan API key diisi ulang di Setting), dan swap dipasang dulu di VPS 2 GB. Detail: [deploy-vps.md](deploy-vps.md)
 - Desain dan rencana kategori transaksi. Detail: [spec](superpowers/specs/2026-12-26-kategori-design.md), [plan](superpowers/plans/2026-12-26-kategori.md).
 - Desain dan rencana backup transaksi ke Google Sheets, satu file per tahun. Detail: [spec](superpowers/specs/2026-12-26-backup-google-sheets-design.md), [plan](superpowers/plans/2026-12-26-backup-google-sheets.md).
 
