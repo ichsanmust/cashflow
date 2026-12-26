@@ -34,6 +34,7 @@ class Row:
     cells: Cells
     total: int
     updated: str
+    category_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -70,7 +71,8 @@ def to_rows(transactions, names: dict[int, str]) -> list[Row]:
         at = wib_datetime(t.occurred_ts)
         cells = (fmt_wib(t.occurred_ts), _TYPES[t.tx_type], plain(names.get(t.category_id)), plain(t.description), t.amount,
                  t.deduction or "", plain(t.deduction_note), t.id, fmt_wib(t.created_ts))
-        out.append(Row(at.year, at.month, cells, total(t.tx_type, t.amount, t.deduction), fmt_wib(t.updated_ts)))
+        out.append(Row(at.year, at.month, cells, total(t.tx_type, t.amount, t.deduction), fmt_wib(t.updated_ts),
+                       t.category_id))
     return out
 
 
@@ -125,16 +127,19 @@ def _without_category(cells: Cells) -> Cells:
     return cells[:_CATEGORY] + cells[_CATEGORY + 1:]
 
 
-def _same_content(old: Cells, new: Cells, names: set[str]) -> bool:
-    """Kategori yang baru diisi, atau yang namanya diganti di Setting, bukan perubahan pada transaksinya."""
-    if old[_CATEGORY] in names:
-        return old[:_ID] == new[:_ID]
-    return _without_category(old[:_ID]) == _without_category(new[:_ID])
+def _same_content(old: Cells, new: Row, names: set[str], before: dict[str, str]) -> bool:
+    """Kategori yang baru diisi, atau yang namanya diganti di Setting, bukan perubahan pada transaksinya. Nama lama bisa
+    sudah dipakai kategori lain, jadi dicocokkan juga dengan nama saat sinkron terakhir."""
+    if old[:_ID] == new.cells[:_ID]:
+        return True
+    moved = old[_CATEGORY] in names and before.get(str(new.category_id)) != old[_CATEGORY]
+    return not moved and _without_category(old[:_ID]) == _without_category(new.cells[:_ID])
 
 
-def compare(year: int, old: list[Cells], db: list[Row], names: set[str]) -> Diff:
+def compare(year: int, old: list[Cells], db: list[Row], names: set[str],
+            before: dict[str, str]) -> Diff:
     """`db` berisi semua tahun, supaya transaksi yang pindah tahun tidak dikira dihapus. `names`: nama semua kategori
-    sekarang, dirapikan dengan plain."""
+    sekarang; `before`: nomor dan namanya saat sinkron terakhir. Keduanya dirapikan dengan plain."""
     old = [_tidy(c) for c in old]
     known = {r.cells[_ID:]: r for r in db}   # ID saja tidak cukup: database baru memakai ulang nomor yang sama
     used = {c[_ID:] for c in old}
@@ -146,7 +151,7 @@ def compare(year: int, old: list[Cells], db: list[Row], names: set[str]) -> Diff
     for cells in old:
         now = known.get(cells[_ID:])
         if now is not None:
-            if not _same_content(cells, now.cells, names):
+            if not _same_content(cells, now, names, before):
                 diff.edited.append((cells, now.updated))
                 diff.moved_out |= now.year != year
         elif exact[cells[:_ID]] > 0:
@@ -161,7 +166,7 @@ def compare(year: int, old: list[Cells], db: list[Row], names: set[str]) -> Diff
             similar.setdefault(_key(r.cells), []).append(r)
     for cells in lost:
         if again := similar.get(_key(cells)):
-            at = next((i for i, r in enumerate(again) if _same_content(cells, r.cells, names)), None)
+            at = next((i for i, r in enumerate(again) if _same_content(cells, r, names, before)), None)
             now = again.pop() if at is None else again.pop(at)
             if at is None:
                 diff.edited.append((cells, now.updated))

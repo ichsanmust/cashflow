@@ -29,8 +29,8 @@ REQUIRED = ("time", "type", "description", "amount")
 _TYPES = {"masuk": "in", "pemasukan": "in", "keluar": "out", "pengeluaran": "out"}
 _TYPE_NAMES = {"in": "Pemasukan", "out": "Pengeluaran"}
 _NAMES = {"time": ("waktu", "tanggal", "tgl", "date"), "type": ("tipe", "jenis", "type"),
-          "category": ("kategori", "category"),
-          "description": ("keterangan", "deskripsi", "description"), "amount": ("nilai", "nominal", "jumlah", "amount")}
+          "description": ("keterangan", "deskripsi", "description"), "amount": ("nilai", "nominal", "jumlah", "amount"),
+          "category": ("kategori", "category")}   # terakhir: tidak merebut kolom "Kategori/Keterangan"
 # waktu pengisian Google Form: dipakai hanya bila tidak ada kolom waktu transaksi
 _FORM_TIME = ({"timestamp"}, {"stempel", "waktu"}, {"cap", "waktu"})
 _ORDERS = {"dmy": "hari/bulan", "mdy": "bulan/hari"}
@@ -368,11 +368,6 @@ def _mixed_warning(t: Table, column: int, dates: list[tuple[int, str]]) -> str |
             "Hari dan bulan di tanggal asli bisa sudah tertukar di spreadsheet; periksa sebelum mengimpor.")
 
 
-def _same(name: str) -> str:
-    """Bentuk nama kategori untuk dibandingkan: huruf besar kecil dan tanda dari export tidak membedakan."""
-    return _unguard(plain(name)).casefold()
-
-
 def _row(cell, order: str, known: dict[str, int]) -> tuple[TxInput | None, str]:
     """Satu baris menjadi transaksi, atau None beserta semua alasannya."""
     problems, tx = [], TxInput("", 0, _unguard(cell("description")), 0, 0, _unguard(cell("deduction_note")) or None)
@@ -396,9 +391,10 @@ def _row(cell, order: str, known: dict[str, int]) -> tuple[TxInput | None, str]:
         return _TYPES[text.lower()]
 
     def kategori(text: str) -> int:
-        if _same(text) not in known:
+        name = plain(_unguard(text)).casefold()
+        if name not in known:
             raise ValueError(f'Kategori tidak dikenali: "{text[:40]}". Tambahkan dulu di Setting.')
-        return known[_same(text)]
+        return known[name]
 
     tx.occurred_ts = attempt("time", lambda t: _time(t, order))
     tx.tx_type = attempt("type", tipe)
@@ -431,7 +427,7 @@ def plan(s: Session, t: Table, columns: dict, date_order: str, progress=_no_prog
         raise ValueError("Pilih urutan tanggal: hari/bulan atau bulan/hari")
     _check_columns(t.headers, columns)
     good, bad, dates, tiny = [], [], [], []
-    names = {_same(name): i for i, name in categories.names(s).items()}
+    names = {plain(name).casefold(): i for i, name in categories.names(s).items()}
     for i, (number, row) in enumerate(t.rows, 1):
         if i % 200 == 0 or i == len(t.rows):
             progress("Memeriksa baris", i, len(t.rows))

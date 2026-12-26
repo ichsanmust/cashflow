@@ -2,6 +2,8 @@
 berlaku untuk semuanya. Tidak ada fungsi di sini yang commit; pemanggil yang commit."""
 from __future__ import annotations
 
+import unicodedata
+
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -50,8 +52,9 @@ def _get(s: Session, category_id: int) -> Category:
 
 def _name(s: Session, text: str, own_id: int | None = None) -> str:
     name = clean(text.replace("\0", ""))
-    if not 1 <= len(name) <= NAME_MAX or any("\ud800" <= c <= "\udfff" for c in name):   # potongan emoji
-        raise ValueError(f"Nama kategori wajib diisi, maksimal {NAME_MAX} karakter")
+    # karakter kontrol ditolak Excel; potongan emoji ditolak database
+    if not 1 <= len(name) <= NAME_MAX or any(unicodedata.category(c) in ("Cc", "Cs") for c in name):
+        raise ValueError(f"Nama kategori wajib diisi dengan teks biasa, maksimal {NAME_MAX} karakter")
     if any(other.casefold() == name.casefold() for i, other in names(s).items() if i != own_id):
         raise ValueError(_SAME)
     return name

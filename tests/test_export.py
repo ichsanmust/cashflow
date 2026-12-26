@@ -93,16 +93,16 @@ def test_an_empty_database_gets_everything_back(client, session_factory):
 
 def test_category_named_like_a_formula(client, session_factory):
     with session_factory() as s:
-        for n, name in enumerate(("=A1", "a; =1+1"), 1):
+        for n, name in enumerate(("=A1", "a; =1+1", "'=B1"), 1):
             ledger.create(s, TxInput("out", ts(2026, 1, n), "x", 5000, category_id=categories.add(s, name).id), NOW)
         s.commit()
     data = client.get(URL, params={"year": "2026"}).content
-    assert [r[2] for r in csv.reader(io.StringIO(data.decode("utf-8-sig")))] == ["Kategori", "'=A1", "a, =1+1"]
+    assert [r[2] for r in csv.reader(io.StringIO(data.decode("utf-8-sig")))] == ["Kategori", "'=A1", "a, =1+1", "''=B1"]
     with session_factory() as s:
         s.query(Transaction).delete()
         s.commit()
     body = send(client, PREVIEW, data).json()
-    assert body["ready"] == 2 and {t["category"] for t in body["sample"]} == {"=A1", "a; =1+1"}
+    assert body["ready"] == 3 and {t["category"] for t in body["sample"]} == {"=A1", "a; =1+1", "'=B1"}
 
 
 def test_year_without_transactions_and_bad_year(client):

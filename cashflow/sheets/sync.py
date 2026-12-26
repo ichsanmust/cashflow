@@ -216,8 +216,8 @@ class SheetSync:
         def load(s):
             cfg = config.load(s)
             if how == "auto" and not cfg.auto:
-                return cfg, [], {}, set()
-            names = {plain(name) for name in categories.names(s).values()}
+                return cfg, [], {}, {}
+            names = {str(i): plain(name) for i, name in categories.names(s).items()}
             return cfg, _all_rows(s), {y: config.load_state(s, y) for y in cfg.links}, names
         cfg, rows, states, names = await run_db(self._sf, load)
         jobs = [_Job(y, cfg.links[y], st, _of(rows, y)) for y, st in sorted(states.items()) if only is None or y in only]
@@ -237,7 +237,7 @@ class SheetSync:
             ready = [j for j in jobs if await self._attempt(j, cfg.auto, self._read(client, j, rows, names))]
             # file tujuan dulu, baru file yang ditinggalkan transaksinya
             for j in sorted(ready, key=lambda j: j.diff.moved_out):
-                await self._attempt(j, cfg.auto, self._write(client, j, rows, how))
+                await self._attempt(j, cfg.auto, self._write(client, j, rows, names, how))
         finally:
             await client.aclose()
         return cfg.auto
@@ -264,10 +264,10 @@ class SheetSync:
             self._pauses.pop(j.year, None)
         return False
 
-    async def _read(self, client, j: _Job, rows: list[Row], names: set[str]) -> bool:
+    async def _read(self, client, j: _Job, rows: list[Row], names: dict[str, str]) -> bool:
         j.book = await client.read(j.sheet_id)
         check(j.year, j.book)
-        j.diff = compare(j.year, j.book.old, rows, names)
+        j.diff = compare(j.year, j.book.old, rows, set(names.values()), j.state.names)
         missing = len(j.diff.deleted)
         if needs_approval(j.diff, j.book.old, rows) and missing > j.state.approved:
             self._pauses.pop(j.year, None)
@@ -278,7 +278,7 @@ class SheetSync:
             return False
         return True
 
-    async def _write(self, client, j: _Job, rows: list[Row], how: str) -> bool:
+    async def _write(self, client, j: _Job, rows: list[Row], names: dict[str, str], how: str) -> bool:
         now = int(self._clock())
         months = None if how == "manual" or not j.book.old else stale_months(j.year, j.book.old, rows)
         # selama belum pasti tertulis, tahun ini dianggap belum sama: app bisa mati atau balasannya hilang
@@ -289,7 +289,7 @@ class SheetSync:
             await client.write(j.sheet_id, requests(j.year, j.book, rows, j.diff, fmt_wib(now), months))
             self._pauses.pop(j.year, None)
             await self._save(j, config.YearState(ok_ts=now, how=how, count=len(j.rows), synced=fingerprint(j.rows),
-                                                 sheet_id=j.sheet_id))
+                                                 sheet_id=j.sheet_id, names=names))
         finally:
             self._written.set()
         return True

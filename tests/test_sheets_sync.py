@@ -325,9 +325,24 @@ async def test_rename_updates_the_tabs_but_not_diedit(w):
     for name in ("a; =b", "Hidup", "hidup"):
         w.rename(1, name)
         await w.sync.sync("auto")
+        assert w.books[A].values("2026-12")[5][2] == w.column(ALL, at=2)[0]
         await w.sync.sync("manual")
     assert set(w.column(ALL, at=2)) == {"hidup"} == set(w.column(ALL, B, at=2)) and w.books[A].values("2026-12")[5][2] == "hidup"
     assert w.column(EDITED) == [] == w.column(DELETED) and w.year()["state"] == "ok"
+
+
+async def test_swapped_names_do_not_fill_diedit(w):
+    w.setup()
+    for i in range(30):
+        w.add(f"T{i}", category=1 + i % 2)
+    await w.sync.sync("auto")
+    for category, name in ((1, "x"), (2, "Living"), (1, "Playing")):
+        w.rename(category, name)
+    w.lost_reply = True   # tertulis, tetapi app tidak tahu
+    await w.sync.sync("auto")
+    w.lost_reply = False
+    await w.sync.sync("auto")
+    assert w.column(ALL, at=2)[:2] == ["Playing", "Living"] and w.column(EDITED) == [] and w.year()["state"] == "ok"
 
 
 async def test_filling_an_empty_category_is_not_an_edit(w):

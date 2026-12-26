@@ -23,8 +23,8 @@ def to_rows(txs, names=NAMES):
     return layout.to_rows(txs, names)
 
 
-def compare(year, old, db, names=NAMES):
-    return layout.compare(year, old, db, set(names.values()))
+def compare(year, old, db, names=NAMES, before=None):
+    return layout.compare(year, old, db, set(names.values()), {str(i): n for i, n in (before or {}).items()})
 
 
 def tx(id, desc, amount, **changes):
@@ -137,6 +137,13 @@ def test_filled_or_renamed_category_alone_is_not_an_edit(amount, edits):
     assert len(compare(2026, [cells(tx(1, "Kopi", 5000, category_id=None))], to_rows(now)).edited) == edits
     new_names = {**NAMES, 1: "Hidup"}
     assert len(compare(2026, [cells(tx(1, "Kopi", 5000))], to_rows(now, new_names), new_names).edited) == edits
+
+
+def test_old_name_used_by_another_category():
+    old = [cells(tx(1, "Kopi", 5000)), cells(tx(2, "Teh", 5000, category_id=2)), cells(tx(3, "Roti", 5000))]
+    swapped = {1: "Playing", 2: "Living", 3: "Saving"}
+    now = to_rows([tx(1, "Kopi", 5000), tx(2, "Teh", 5000, category_id=2), tx(3, "Roti", 5000, category_id=3)], swapped)
+    assert [c[3] for c, _ in compare(2026, old, now, swapped, NAMES).edited] == ["Roti"]   # hanya yang benar-benar pindah
 
 
 def test_restored_with_a_new_id_and_another_category_name():

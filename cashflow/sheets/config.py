@@ -43,6 +43,7 @@ class YearState:                                             # disimpan di bot_s
     missing: int = 0                                         # >0: rem pengaman, jumlah yang akan hilang
     approved: int = 0                                        # jumlah hilang yang sudah disetujui, sampai berhasil ditulis
     told: bool = False                                       # pemilik sudah dikabari
+    names: dict[str, str] = field(default_factory=dict)      # nomor -> nama kategori saat berhasil
 
 
 def link_url(sheet_id: str) -> str:

@@ -79,7 +79,7 @@ function loadCats() {
   return catLoad;
 }
 
-const catKey = (item) => (item.category_id == null ? "none" : String(item.category_id));
+const catKey = (item) => (item.category == null ? "none" : String(item.category_id));
 const byType = (items, type) => items.filter((item) => !type || item.type === type);
 const byCat = (items, cat) => items.filter((item) => !cat || catKey(item) === cat);
 const visible = (items) => byCat(byType(items, view.type), view.cat);
@@ -144,7 +144,7 @@ function paintCatFilter() {
   // yang aktif selalu tampil; yang nonaktif hanya bila ada isinya atau sedang dipilih
   const known = new Map((view.cats || []).map((c) => [String(c.id), { name: c.name, active: c.active }]));
   for (const item of items) {
-    if (item.category_id != null && !known.has(catKey(item))) known.set(catKey(item), { name: item.category, active: false });
+    if (item.category != null && !known.has(catKey(item))) known.set(catKey(item), { name: item.category, active: false });
   }
   known.set("none", { name: "Tanpa kategori", active: false });
   const options = [["", "Semua"], ...[...known]

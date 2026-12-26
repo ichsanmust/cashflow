@@ -331,6 +331,8 @@ def test_category_column_is_guessed():
     assert guess_columns(["Waktu", "Tipe", "Kategori", "Keterangan", "Nilai"])["category"] == 2
     assert guess_columns(["Date", "Type", "Description", "Amount", "Category"])["category"] == 4
     assert guess_columns(HEAD)["category"] is None
+    mixed = guess_columns(["Waktu", "Tipe", "Kategori/Keterangan", "Nilai"])
+    assert (mixed["description"], mixed["category"]) == (2, None)
 
 
 def test_category_ignores_case(session):

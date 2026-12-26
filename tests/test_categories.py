@@ -32,7 +32,7 @@ def test_same_name_is_rejected_whatever_the_case(session):
         categories.change(session, PLAYING, name="SAVING")
 
 
-@pytest.mark.parametrize("name", ["", "   ", "x" * 41, "\ud83d"])
+@pytest.mark.parametrize("name", ["", "   ", "x" * 41, "\ud83d", "a\x01b"])
 def test_bad_name(session, name):
     with pytest.raises(ValueError, match="Nama kategori"):
         categories.add(session, name)
@@ -86,3 +86,12 @@ def test_unknown_category(session):
     for act in (lambda: categories.change(session, 99, name="x"), lambda: categories.delete(session, 99)):
         with pytest.raises(ledger.NotFound):
             act()
+
+
+def test_name_the_database_considers_the_same(session, monkeypatch):
+    """MySQL menganggap e dan é sama, jadi baru ketahuan saat disimpan."""
+    monkeypatch.setattr(categories, "_name", lambda s, text, own_id=None: text)
+    for act in (lambda: categories.add(session, "Living"), lambda: categories.change(session, PLAYING, name="Living")):
+        with pytest.raises(ValueError, match="sudah ada"):
+            act()
+        assert len(categories.names(session)) == 3   # sesinya masih bisa dipakai
