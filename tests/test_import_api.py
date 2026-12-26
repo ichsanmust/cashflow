@@ -4,6 +4,7 @@ import json
 import httpx
 import pytest
 
+from cashflow import categories
 from cashflow.models import Transaction
 from cashflow.web import import_api
 from conftest import ORIGIN
@@ -38,7 +39,7 @@ def test_preview_writes_nothing(client, session_factory):
     assert {k: v for k, v in body["columns"].items() if v is not None} == COLS and body["sheets"] == []
     assert (body["ready"], body["existing"], body["bad_count"], body["problem"]) == (2, 0, 1, None) and body["warnings"] == []
     assert body["bad"] == [{"row": 4, "reason": "Waktu kosong"}] and body["totals"] == {"in": 0, "out": 50_000, "net": -50_000}
-    assert body["sample"][0] == {"type": "out", "occurred_at": "2026-12-25T09:05", "description": "Kopi", "amount": 25_000,
+    assert body["sample"][0] == {"type": "out", "occurred_at": "2026-12-25T09:05", "description": "Kopi", "category": None, "amount": 25_000,
                                  "deduction": 0, "deduction_note": None, "total": 25_000}
     assert count(session_factory) == 0
 
@@ -124,3 +125,16 @@ async def test_stalled_upload_gives_up_its_turn(app, client, monkeypatch):
                                  cookies=dict(client.cookies)) as c:
         assert (await c.post("/api/import/preview", content=stuck())).status_code == 408
     assert not app.state.import_turn.locked()
+
+
+def test_template(client, anon_client, session_factory):
+    with session_factory() as s:
+        categories.change(s, 1, active=False)
+        s.commit()
+    r = client.get("/api/import/template")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    assert r.headers["content-disposition"] == 'attachment; filename="template-impor-cashflow.xlsx"'
+    body = send(client, PREVIEW, r.content).json()
+    assert (body["ready"], body["bad_count"], body["sample"][0]["category"]) == (1, 0, "Playing")   # yang masih aktif
+    anon_client.cookies.clear()
+    assert anon_client.get("/api/import/template").status_code == 401

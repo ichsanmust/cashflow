@@ -124,7 +124,7 @@ def get_summary(request: Request, year: int = Depends(_year)):
 def get_export(request: Request, year: int = Depends(_year)):
     """Transaksi setahun sebagai CSV yang bisa diimpor lagi. Dibuat di memori, tidak ditulis ke disk."""
     with request.app.state.session_factory() as s:
-        text = importer.to_csv(ledger.list_year(s, year))
+        text = importer.to_csv(ledger.list_year(s, year), categories.names(s))
     return Response(text, media_type="text/csv; charset=utf-8", headers={
         "Content-Disposition": f'attachment; filename="cashflow-{year}.csv"', "Cache-Control": "no-store"})
 

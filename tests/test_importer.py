@@ -4,7 +4,7 @@ from io import BytesIO
 import pytest
 from openpyxl import Workbook
 
-from cashflow import importer, ledger
+from cashflow import categories, importer, ledger
 from cashflow.importer import commit, from_excel, guess_columns, guess_order, open_file, read
 from cashflow.models import Transaction
 from cashflow.timeutil import wib_ts
@@ -151,9 +151,9 @@ def test_blank_and_multiline_rows_keep_spreadsheet_numbers(session):
 
 def test_guess_columns():
     assert guess_columns(["Timestamp", "Tipe", "Keterangan", "Nilai", "Potongan", "Keterangan Potongan"]) == dict(
-        time=0, type=1, description=2, amount=3, deduction=4, deduction_note=5)
+        time=0, type=1, description=2, amount=3, deduction=4, deduction_note=5, category=None)
     assert guess_columns(["Stempel waktu", "Waktu", "Tipe (Pemasukan / Pengeluaran)", "nilai (Rp)", "KETERANGAN"]) == dict(
-        time=1, type=2, description=4, amount=3, deduction=None, deduction_note=None)
+        time=1, type=2, description=4, amount=3, deduction=None, deduction_note=None, category=None)
     for form_time in ("Timestamp", "Stempel waktu", "Cap waktu"):
         for real in ("Tanggal Transaksi", "Waktu transaksi", "Tanggal"):
             assert guess_columns([form_time, real])["time"] == 1
@@ -317,3 +317,63 @@ def test_impossible_row_numbers_stop(monkeypatch):
     monkeypatch.setattr(importer, "_LAST_ROW", 5)
     with pytest.raises(ValueError, match="tidak bisa dibaca"):
         open_file(xlsx(HEAD, *[[]] * 8, ["01/01/2025", 5, "Masuk", "x"]))
+
+
+WITH = {"time": 0, "type": 1, "category": 2, "description": 3, "amount": 4}
+
+
+def with_category(session, *names, columns=WITH):
+    rows = "".join(f"25/12/2026,Masuk,{name},x{i},5000\n" for i, name in enumerate(names))
+    return plan(session, "Waktu,Tipe,Kategori,Keterangan,Nilai\n" + rows, columns, "dmy")
+
+
+def test_category_column_is_guessed():
+    assert guess_columns(["Waktu", "Tipe", "Kategori", "Keterangan", "Nilai"])["category"] == 2
+    assert guess_columns(["Date", "Type", "Description", "Amount", "Category"])["category"] == 4
+    assert guess_columns(HEAD)["category"] is None
+
+
+def test_category_ignores_case(session):
+    assert [t.category_id for t in with_category(session, "LIVING", " playing ", "Saving").ready] == [1, 2, 3]
+
+
+def test_empty_category_is_allowed_and_counted(session):
+    p = with_category(session, "", "Living", "")
+    assert [t.category_id for t in p.ready] == [None, 1, None] and "2 baris tanpa kategori" in p.warnings[0]
+    commit(session, p, NOW)
+    assert with_category(session, "", "Living", "").warnings == []   # semuanya sudah tercatat
+
+
+def test_import_without_a_category_column(session):
+    p = with_category(session, "Hobi", columns={**WITH, "category": None})
+    assert [t.category_id for t in p.ready] == [None] and p.warnings == [] == p.bad
+
+
+def test_unknown_category_is_a_bad_row(session):
+    assert with_category(session, "Hobi").bad == [(2, 'Kategori tidak dikenali: "Hobi". Tambahkan dulu di Setting.')]
+
+
+def test_inactive_category_is_still_known(session):
+    categories.change(session, 2, active=False)
+    assert with_category(session, "Playing").ready[0].category_id == 2
+
+
+def test_another_category_is_the_same_transaction(session):
+    commit(session, with_category(session, "Living"), NOW)
+    p = with_category(session, "Playing")
+    assert (p.ready, p.existing) == ([], 1)
+
+
+@pytest.mark.parametrize("name", ["Living", "=A1"])
+def test_template_is_fully_recognized(session, name):
+    if name != "Living":
+        categories.add(session, name)
+    t = open_file(importer.template(name))
+    columns = guess_columns(t.headers)
+    assert t.headers == list(importer.FIELDS.values()) and None not in columns.values()
+    p = importer.plan(session, t, columns, guess_order([]))
+    x, = p.ready
+    assert p.bad == [] and p.warnings == []
+    assert (x.occurred_ts, x.tx_type, x.description, x.amount, x.deduction, x.deduction_note) == (
+        at(2026, 1, 31, 12), "out", "Contoh, hapus baris ini", 25_000, 1_000, "Biaya admin")
+    assert categories.names(session)[x.category_id] == name

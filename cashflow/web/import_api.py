@@ -5,22 +5,24 @@ from __future__ import annotations
 import asyncio
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, StrictInt, StrictStr, ValidationError
 from starlette.requests import ClientDisconnect
 
-from cashflow import importer, ledger
+from cashflow import categories, importer, ledger
 from cashflow.events import Progress
 from cashflow.money import total
 from cashflow.timeutil import wib_datetime
-from cashflow.web.api import _now, mutating
+from cashflow.web.api import _now, authed, mutating
 
 MAX_BODY = 4 * 1024 * 1024
 BAD_SHOWN = 100
 SAMPLE = 5
 READ_S = 120   # kiriman yang macet tidak boleh menahan giliran impor berikutnya
 
-router = APIRouter(prefix="/api/import", dependencies=mutating)
+_EXCEL = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+router = APIRouter(prefix="/api/import")
 
 
 class Options(BaseModel):
@@ -64,13 +66,21 @@ def _progress(request: Request) -> Progress:
     return Progress(request.app.state.hub, request.headers.get("x-progress-id"))
 
 
-def _item(t: ledger.TxInput) -> dict:
+def _item(t: ledger.TxInput, names: dict[int, str]) -> dict:
     return {"type": t.tx_type, "occurred_at": f"{wib_datetime(t.occurred_ts):%Y-%m-%dT%H:%M}", "description": t.description,
-            "amount": t.amount, "deduction": t.deduction, "deduction_note": t.deduction_note,
+            "category": names.get(t.category_id), "amount": t.amount, "deduction": t.deduction, "deduction_note": t.deduction_note,
             "total": total(t.tx_type, t.amount, t.deduction)}
 
 
-@router.post("/preview")
+@router.get("/template", dependencies=authed)
+def get_template(request: Request):
+    with request.app.state.session_factory() as s:
+        data = importer.template(categories.active(s)[0].name)
+    return Response(data, media_type=_EXCEL, headers={
+        "Content-Disposition": 'attachment; filename="template-impor-cashflow.xlsx"', "Cache-Control": "no-store"})
+
+
+@router.post("/preview", dependencies=mutating)
 def post_preview(request: Request, data: bytes = Depends(_file), opt: Options = Depends(_options)):
     progress, problem = _progress(request), None
     with request.app.state.session_factory() as s:
@@ -87,14 +97,15 @@ def post_preview(request: Request, data: bytes = Depends(_file), opt: Options = 
             p = importer.plan(s, t, columns, order, progress)
         except ValueError as e:   # kolom belum lengkap: halaman tetap perlu judul kolomnya
             p, problem = importer.ImportPlan([], [], 0), str(e)
+        names = categories.names(s)
     return {"headers": t.headers, "sheets": t.sheets, "sheet": t.sheet, "columns": columns, "date_order": order,
             "problem": problem, "warnings": p.warnings,
             "ready": len(p.ready), "existing": p.existing, "bad_count": len(p.bad),
             "bad": [{"row": n, "reason": why} for n, why in p.bad[:BAD_SHOWN]],
-            "totals": ledger.totals(p.ready), "sample": [_item(t) for t in p.ready[:SAMPLE]]}
+            "totals": ledger.totals(p.ready), "sample": [_item(t, names) for t in p.ready[:SAMPLE]]}
 
 
-@router.post("/commit")
+@router.post("/commit", dependencies=mutating)
 def post_commit(request: Request, data: bytes = Depends(_file), opt: Options = Depends(_options)):
     progress = _progress(request)
     with request.app.state.session_factory() as s:

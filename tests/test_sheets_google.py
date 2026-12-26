@@ -145,7 +145,7 @@ async def test_read_fetches_app_tabs_only():
     assert batch.url.path == f"/v4/spreadsheets/{SHEET}/values:batchGet"
     assert batch.url.params["valueRenderOption"] == "UNFORMATTED_VALUE"
     assert batch.url.params.get_list("ranges") == [
-        "'Semua transaksi'!A1:H", "'2026-12'!A1:G5", "'Diedit'!A1:I5", "'Dihapus'!A1:I5"]
+        "'Semua transaksi'!A1:I", "'2026-12'!A1:H5", "'Diedit'!A1:J5", "'Dihapus'!A1:J5"]
     assert len(server.requests) == 3
     assert book == Book([
         Tab(100, "Semua transaksi", 0, 100, tuple(head_all)),

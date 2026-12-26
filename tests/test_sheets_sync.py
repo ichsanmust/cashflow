@@ -6,7 +6,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from sqlalchemy.exc import OperationalError
 
-from cashflow import ledger
+from cashflow import categories, ledger
 from cashflow.ledger import TxInput
 from cashflow.settings_store import save_settings
 from cashflow.sheets import config
@@ -54,21 +54,26 @@ class World:
         with self.sf() as s:
             save_settings(s, {"telegram_bot_token": "123456789:" + "A" * 35, "telegram_chat_id": "77", "bot_enabled": True})
 
-    def add(self, desc="Kopi", amount=5000, at=DEC, tx_type="out"):
+    def add(self, desc="Kopi", amount=5000, at=DEC, tx_type="out", category=1):
         with self.sf() as s:
-            t = ledger.create(s, TxInput(tx_type, at, desc, amount), int(self.now))
+            t = ledger.create(s, TxInput(tx_type, at, desc, amount, category_id=category), int(self.now))
             s.commit()
             return t.id
 
-    def edit(self, tx_id, desc="Kopi", amount=5000, at=DEC):
+    def edit(self, tx_id, desc="Kopi", amount=5000, at=DEC, category=1):
         with self.sf() as s:
-            ledger.update(s, tx_id, TxInput("out", at, desc, amount), int(self.now))
+            ledger.update(s, tx_id, TxInput("out", at, desc, amount, category_id=category), int(self.now))
             s.commit()
 
     def delete(self, *ids):
         with self.sf() as s:
             for i in ids:
                 ledger.delete(s, i)
+            s.commit()
+
+    def rename(self, category, name):
+        with self.sf() as s:
+            categories.change(s, category, name=name)
             s.commit()
 
     def state(self, year=2026):
@@ -79,7 +84,7 @@ class World:
         with self.sf() as s:
             return next(y for y in overview(s, int(self.now)) if y["year"] == year)
 
-    def column(self, title, file=A, at=2):
+    def column(self, title, file=A, at=3):
         return [r[at] for r in self.books[file].values(title)[1:]]
 
     async def step(self, seconds=0):
@@ -152,7 +157,7 @@ async def test_add_edit_move_and_delete(w):
     assert w.year()["state"] == "pending"
     await w.sync.sync("auto")
     assert w.column(ALL) == ["Teh", "Parkir"] and w.column(EDITED) == ["Kopi"] and w.column(DELETED) == ["Makan"]
-    assert [r[2] for r in w.books[A].values("2026-12")[5:]] == ["Parkir"] and [r[2] for r in w.books[A].values("2026-11")[5:]] == ["Teh"]
+    assert [r[3] for r in w.books[A].values("2026-12")[5:]] == ["Parkir"] and [r[3] for r in w.books[A].values("2026-11")[5:]] == ["Teh"]
     await w.sync.sync("manual")
     assert w.column(EDITED) == ["Kopi"] and w.column(DELETED) == ["Makan"]
     assert w.year()["last"] == {"at": "2026-12-25T13:00", "how": "manual", "count": 2}
@@ -296,6 +301,57 @@ async def test_unexpected_error_hides_its_content(w, caplog):
     w.during_read = boom
     await w.sync.sync("auto")
     assert w.year()["state"] == "error" and "Rahasia" not in caplog.text + w.year()["message"]
+
+
+# ---- kategori --------------------------------------------------------------------
+async def test_category_change_marks_the_year_pending(w):
+    w.setup()
+    a = w.add()
+    await w.sync.sync("auto")
+    w.edit(a, category=2)
+    assert w.year()["state"] == "pending"
+    await w.sync.sync("auto")
+    assert w.column(ALL, at=2) == ["Playing"] and w.column(EDITED, at=2) == ["Living"]
+    assert w.books[A].values("2026-12")[5][2] == "Playing"
+
+
+async def test_rename_updates_the_tabs_but_not_diedit(w):
+    w.setup({"2026": link(A), "2027": link(B)})
+    for i in range(30):
+        w.add(f"T{i}")
+    w.add("Baru", at=NEXT_YEAR)
+    await w.sync.sync("auto")
+    w.rename(1, "a; =b")   # dirapikan di Sheets
+    for name in ("a; =b", "Hidup", "hidup"):
+        w.rename(1, name)
+        await w.sync.sync("auto")
+        await w.sync.sync("manual")
+    assert set(w.column(ALL, at=2)) == {"hidup"} == set(w.column(ALL, B, at=2)) and w.books[A].values("2026-12")[5][2] == "hidup"
+    assert w.column(EDITED) == [] == w.column(DELETED) and w.year()["state"] == "ok"
+
+
+async def test_filling_an_empty_category_is_not_an_edit(w):
+    w.setup()
+    a = w.add(category=None)
+    await w.sync.sync("auto")
+    w.edit(a, category=3)
+    await w.sync.sync("auto")
+    assert w.column(ALL, at=2) == ["Saving"] and w.column(EDITED) == []
+    w.edit(a, amount=6000, category=1)
+    await w.sync.sync("auto")
+    assert w.column(EDITED, at=4) == [5000]
+
+
+async def test_old_format_file_is_never_written(w):
+    w.setup()
+    w.add()
+    head = ["Waktu", "Tipe", "Keterangan", "Nilai", "Potongan", "Keterangan potongan", "ID", "Dicatat"]
+    w.books[A].add(ALL, [head, ["2026-12-05 09:00:00", "Pengeluaran", "Kopi", 5000, "", "", 1, "2026-12-25 13:00:00"]])
+    before = w.books[A].values(ALL)
+    for how in ("auto", "manual"):
+        await w.sync.sync(how, {2026: 999})
+    assert w.books[A].values(ALL) == before and w.books[A].titles() == [ALL] and ("write", A) not in w.calls
+    assert w.year()["state"] == "error" and "spreadsheet baru" in w.year()["message"]
 
 
 # ---- kapan -----------------------------------------------------------------------
@@ -540,7 +596,7 @@ def test_app_reports_changes_after_commit_only(session_factory, env):
 
 # ---- temuan review ---------------------------------------------------------------
 def month_tab(w, title="2026-12"):
-    return [r[2] for r in w.books[A].values(title)[5:]]
+    return [r[3] for r in w.books[A].values(title)[5:]]
 
 
 async def test_month_tab_follows_after_a_lost_reply(w):

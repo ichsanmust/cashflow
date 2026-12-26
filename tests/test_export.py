@@ -3,7 +3,7 @@ import csv
 import io
 from datetime import datetime
 
-from cashflow import ledger
+from cashflow import categories, ledger
 from cashflow.ledger import TxInput
 from cashflow.models import Transaction
 from cashflow.timeutil import wib_ts
@@ -18,8 +18,8 @@ def ts(*a):
 
 
 ROWS = [
-    TxInput("in", ts(2026, 1, 1, 0, 0, 0), "Gaji", 10_000_000, 250_000, "BPJS, pajak"),
-    TxInput("out", ts(2026, 5, 6, 7, 8, 9), 'Kopi "susu", 2 gelas', 50),
+    TxInput("in", ts(2026, 1, 1, 0, 0, 0), "Gaji", 10_000_000, 250_000, "BPJS, pajak", 3),
+    TxInput("out", ts(2026, 5, 6, 7, 8, 9), 'Kopi "susu", 2 gelas', 50, category_id=2),
     TxInput("out", ts(2026, 5, 6, 7, 8, 9), 'Kopi "susu", 2 gelas', 50),   # kembar: memang dua kali beli
     TxInput("out", ts(2026, 6, 1, 9, 30), "=1+1", 12_500, 2_500, "-admin"),
     TxInput("out", ts(2026, 6, 2, 9, 30), "'=x", 12_500),
@@ -45,16 +45,16 @@ def test_file_has_the_import_columns_and_only_that_year(client, session_factory)
     assert r.headers["content-disposition"] == 'attachment; filename="cashflow-2026.csv"'
     assert r.headers["cache-control"] == "no-store" and r.content.startswith(b"\xef\xbb\xbf")
     rows = list(csv.reader(io.StringIO(r.content.decode("utf-8-sig"), newline="")))
-    assert rows[:3] == [["Waktu", "Tipe", "Keterangan", "Nilai", "Potongan", "Keterangan potongan"],
-                        ["2026-01-01 00:00:00", "Pemasukan", "Gaji", "10000000", "250000", "BPJS, pajak"],
-                        ["2026-05-06 07:08:09", "Pengeluaran", 'Kopi "susu", 2 gelas', "50", "", ""]]
-    assert len(rows) == 1 + len(ROWS) and rows[-1][2] == "Terompet"
+    assert rows[:3] == [["Waktu", "Tipe", "Kategori", "Keterangan", "Nilai", "Potongan", "Keterangan potongan"],
+                        ["2026-01-01 00:00:00", "Pemasukan", "Saving", "Gaji", "10000000", "250000", "BPJS, pajak"],
+                        ["2026-05-06 07:08:09", "Pengeluaran", "Playing", 'Kopi "susu", 2 gelas', "50", "", ""]]
+    assert len(rows) == 1 + len(ROWS) and rows[-1][2:4] == ["", "Terompet"]
 
 
 def test_text_never_becomes_a_formula(client, session_factory):
     fill(session_factory)
     rows = list(csv.reader(io.StringIO(client.get(URL, params={"year": "2026"}).content.decode("utf-8-sig"), newline="")))
-    assert rows[4][2] == "'=1+1" and rows[4][5] == "'-admin"
+    assert rows[4][3] == "'=1+1" and rows[4][6] == "'-admin"
     assert not [c for r in rows for c in r if c.startswith(("=", "+", "-", "@"))]
     # Excel berbahasa Indonesia memisah di titik koma
     text = client.get(URL, params={"year": "2026"}).content.decode("utf-8-sig")
@@ -86,9 +86,23 @@ def test_an_empty_database_gets_everything_back(client, session_factory):
     r = send(client, COMMIT, data, {"columns": body["columns"], "date_order": body["date_order"]})
     assert r.json() == {"added": len(ROWS), "existing": 0, "bad_count": 0}
     with session_factory() as s:
-        got = [(t.tx_type, t.occurred_ts, t.description, t.amount, t.deduction, t.deduction_note) for t in ledger.list_year(s, 2026)]
-    want = [(t.tx_type, t.occurred_ts, " ".join(t.description.replace("\0", "").replace("; =", ", =").split()), t.amount, t.deduction, t.deduction_note) for t in ROWS]
+        got = [(t.tx_type, t.occurred_ts, t.description, t.amount, t.deduction, t.deduction_note, t.category_id) for t in ledger.list_year(s, 2026)]
+    want = [(t.tx_type, t.occurred_ts, " ".join(t.description.replace("\0", "").replace("; =", ", =").split()), t.amount, t.deduction, t.deduction_note, t.category_id) for t in ROWS]
     assert sorted(got, key=str) == sorted(want, key=str)
+
+
+def test_category_named_like_a_formula(client, session_factory):
+    with session_factory() as s:
+        for n, name in enumerate(("=A1", "a; =1+1"), 1):
+            ledger.create(s, TxInput("out", ts(2026, 1, n), "x", 5000, category_id=categories.add(s, name).id), NOW)
+        s.commit()
+    data = client.get(URL, params={"year": "2026"}).content
+    assert [r[2] for r in csv.reader(io.StringIO(data.decode("utf-8-sig")))] == ["Kategori", "'=A1", "a, =1+1"]
+    with session_factory() as s:
+        s.query(Transaction).delete()
+        s.commit()
+    body = send(client, PREVIEW, data).json()
+    assert body["ready"] == 2 and {t["category"] for t in body["sample"]} == {"=A1", "a; =1+1"}
 
 
 def test_year_without_transactions_and_bad_year(client):

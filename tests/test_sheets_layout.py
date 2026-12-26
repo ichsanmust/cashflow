@@ -6,8 +6,8 @@ from openpyxl import Workbook
 
 from cashflow import importer
 from cashflow.models import Transaction
-from cashflow.sheets.layout import (ALL, DELETED, EDITED, LayoutProblem, check, compare, fingerprint, needs_approval,
-                                    requests, to_rows)
+from cashflow.sheets import layout
+from cashflow.sheets.layout import ALL, DELETED, EDITED, LayoutProblem, check, fingerprint, needs_approval, requests
 from cashflow.timeutil import fmt_wib, wib_ts
 from conftest import NOW
 from sheets_fake import FakeBook
@@ -16,9 +16,20 @@ NEW_YEAR = wib_ts(datetime(2027, 1, 1, 0, 30))
 AT = "2026-12-26 10:00:00"
 
 
+NAMES = {1: "Living", 2: "Playing", 3: "Saving"}
+
+
+def to_rows(txs, names=NAMES):
+    return layout.to_rows(txs, names)
+
+
+def compare(year, old, db, names=NAMES):
+    return layout.compare(year, old, db, set(names.values()))
+
+
 def tx(id, desc, amount, **changes):
     return Transaction(**{"id": id, "tx_type": "out", "occurred_ts": NOW + id, "description": desc, "amount": amount, "deduction": 0,
-                          "deduction_note": None, "created_ts": NOW, "updated_ts": NOW, **changes})
+                          "deduction_note": None, "category_id": 1, "created_ts": NOW, "updated_ts": NOW, **changes})
 
 
 def cells(t):
@@ -92,14 +103,14 @@ def test_new_year_follows_wib():
 
 def test_values_as_google_sends_them():
     raw = cells(tx(1, "Kopi", 75000))
-    sent = (raw[0], raw[1], raw[2], 75000.0, None, "", 1.0, raw[7])
+    sent = (*raw[:4], 75000.0, None, "", 1.0, raw[8])
     assert compare(2026, [sent], to_rows([tx(1, "Kopi", 75000)])) == compare(2026, [raw], to_rows([tx(1, "Kopi", 75000)]))
     assert compare(2026, [sent], to_rows([tx(1, "Kopi", 75000)])).edited == []
 
 
 def test_rows_typed_by_hand_are_kept():
-    d = compare(2026, [("2026-12-01", "Pengeluaran", "Ketik sendiri", 1000)], to_rows([tx(1, "Kopi", 5000)]))
-    assert d.deleted == [("2026-12-01", "Pengeluaran", "Ketik sendiri", 1000, "", "", "", "")]
+    d = compare(2026, [("2026-12-01", "Pengeluaran", "", "Ketik sendiri", 1000)], to_rows([tx(1, "Kopi", 5000)]))
+    assert d.deleted == [("2026-12-01", "Pengeluaran", "", "Ketik sendiri", 1000, "", "", "", "")]
 
 
 @pytest.mark.parametrize("gone, left, stop", [(10, 5, False), (11, 5, True), (1, 0, True), (0, 0, False)])
@@ -107,6 +118,43 @@ def test_brake(gone, left, stop):
     txs = [tx(i, f"T{i}", 1000) for i in range(1, gone + left + 1)]
     old, db = [cells(t) for t in txs], to_rows(txs[gone:])
     assert needs_approval(compare(2026, old, db), old, db) is stop
+
+
+# ---- kategori --------------------------------------------------------------------
+def test_changed_category_keeps_the_old_row():
+    old = cells(tx(1, "Kopi", 5000))
+    d = compare(2026, [old], to_rows([tx(1, "Kopi", 5000, category_id=2, updated_ts=NOW + 60)]))
+    assert d.edited == [(old, fmt_wib(NOW + 60))] and d.deleted == []
+
+
+def test_emptied_category_is_an_edit():
+    assert len(compare(2026, [cells(tx(1, "Kopi", 5000))], to_rows([tx(1, "Kopi", 5000, category_id=None)])).edited) == 1
+
+
+@pytest.mark.parametrize("amount, edits", [(5000, 0), (6000, 1)])
+def test_filled_or_renamed_category_alone_is_not_an_edit(amount, edits):
+    now = [tx(1, "Kopi", amount)]
+    assert len(compare(2026, [cells(tx(1, "Kopi", 5000, category_id=None))], to_rows(now)).edited) == edits
+    new_names = {**NAMES, 1: "Hidup"}
+    assert len(compare(2026, [cells(tx(1, "Kopi", 5000))], to_rows(now, new_names), new_names).edited) == edits
+
+
+def test_restored_with_a_new_id_and_another_category_name():
+    old = [cells(tx(i, "Kopi", 5000, occurred_ts=NOW, category_id=c)) for i, c in ((1, None), (2, 1), (3, 2))]
+    names = {**NAMES, 1: "Hidup"}
+    again = [tx(10 + i, "Kopi", 5000, occurred_ts=NOW, created_ts=NOW + 99, category_id=c) for i, c in enumerate((3, 1, 2))]
+    d = compare(2026, old, to_rows(again, names), names)
+    assert d.edited == [] and d.deleted == []
+
+
+@pytest.mark.parametrize("title", [ALL, "2026-12", EDITED, DELETED])
+def test_file_from_before_categories_asks_for_a_new_one(title):
+    head = [h for h in layout.expected_header(title) if h != "Kategori"]
+    for extra in ([], ["kolom saya"]):
+        book = FakeBook()
+        book.add(title, [[]] * (layout.header_row(title) - 1) + [head + extra])
+        with pytest.raises(LayoutProblem, match="sebelum ada kategori"):
+            check(2026, book.read())
 
 
 # ---- isi -------------------------------------------------------------------------
@@ -121,11 +169,11 @@ def test_empty_file_gets_every_tab():
     assert book.titles() == [ALL, "2026-12", "2026-11", EDITED, DELETED] and sorted(book.protected) == sorted(book.titles())
     assert book.values("2026-12") == [
         ["Masuk", 8_000_000], ["Keluar", 77_500], ["Sisa", 7_922_500], [],
-        ["Waktu", "Tipe", "Keterangan", "Nilai", "Potongan", "Keterangan potongan", "Total"],
-        ["2026-12-01 09:00:00", "Pemasukan", "Gaji", 8_000_000, "", "", 8_000_000],
-        ["2026-12-03 12:10:00", "Pengeluaran", "Makan", 75_000, 2_500, "Admin", 77_500]]
-    assert book.values(ALL)[0] == ["Waktu", "Tipe", "Keterangan", "Nilai", "Potongan", "Keterangan potongan", "ID", "Dicatat"]
-    assert [r[2] for r in book.values(ALL)[1:]] == ["Kopi", "Gaji", "Makan"]
+        ["Waktu", "Tipe", "Kategori", "Keterangan", "Nilai", "Potongan", "Keterangan potongan", "Total"],
+        ["2026-12-01 09:00:00", "Pemasukan", "Living", "Gaji", 8_000_000, "", "", 8_000_000],
+        ["2026-12-03 12:10:00", "Pengeluaran", "Living", "Makan", 75_000, 2_500, "Admin", 77_500]]
+    assert book.values(ALL)[0] == ["Waktu", "Tipe", "Kategori", "Keterangan", "Nilai", "Potongan", "Keterangan potongan", "ID", "Dicatat"]
+    assert [r[3] for r in book.values(ALL)[1:]] == ["Kopi", "Gaji", "Makan"]
     assert book.values(EDITED) == [[*book.values(ALL)[0], "Diedit pada"]]
     assert book.values(DELETED) == [[*book.values(ALL)[0], "Dihapus pada"]]
 
@@ -161,7 +209,7 @@ def test_only_the_changed_months_are_written():
     book.tab("2026-11")["cells"][0][0] = "tidak disentuh"
     sync(book, [*DEC, tx(3, "Teh", 5000, occurred_ts=NOV), tx(4, "Lama", 1, occurred_ts=wib_ts(datetime(2026, 3, 1)))], months={12})
     assert book.values("2026-11")[0][0] == "tidak disentuh" and "2026-03" in book.titles()   # tab yang belum ada tetap dibuat
-    assert [r[2] for r in book.values(EDITED)[1:]] == ["Kopi"]
+    assert [r[3] for r in book.values(EDITED)[1:]] == ["Kopi"]
 
 
 def test_owner_tabs_and_columns_are_untouched():
@@ -170,7 +218,7 @@ def test_owner_tabs_and_columns_are_untouched():
     sync(book, DEC)
     book.tab(ALL)["cells"][1] += ["catatan saya"]
     sync(book, DEC)
-    assert book.values("Grafik saya") == [["=SUM(A1)"]] and book.values(ALL)[1][8] == "catatan saya"
+    assert book.values("Grafik saya") == [["=SUM(A1)"]] and book.values(ALL)[1][9] == "catatan saya"
     assert book.titles()[0] == ALL
     book.tabs.reverse()
     sync(book, DEC)
@@ -180,7 +228,7 @@ def test_owner_tabs_and_columns_are_untouched():
 def test_text_is_never_a_formula():
     book = FakeBook()
     sync(book, [tx(1, "=1+1", 1000), tx(2, "+62 812", 1000), tx(3, "'kutip", 1000)])
-    assert [r[2] for r in book.values(ALL)[1:]] == ["=1+1", "+62 812", "'kutip"]
+    assert [r[3] for r in book.values(ALL)[1:]] == ["=1+1", "+62 812", "'kutip"]
 
 
 @pytest.mark.parametrize("title", [ALL, "2026-12", EDITED, DELETED])
@@ -222,7 +270,7 @@ def test_fingerprint_follows_the_content():
 
 # ---- pemulihan -------------------------------------------------------------------
 def test_download_and_import_restores_everything(session):
-    txs = [*DEC, tx(3, "=1+1", 5000, occurred_ts=NOV), tx(4, "Parkir", 2000, occurred_ts=NOV), tx(5, "Parkir", 2000, occurred_ts=NOV),
+    txs = [*DEC, tx(3, "=1+1", 5000, occurred_ts=NOV, category_id=None), tx(4, "Parkir", 2000, occurred_ts=NOV), tx(5, "Parkir", 2000, occurred_ts=NOV),
            tx(6, "+62 812", 1500, deduction=100, deduction_note="-admin", occurred_ts=NOV)]
     book = FakeBook()
     sync(book, txs)
@@ -242,6 +290,6 @@ def test_download_and_import_restores_everything(session):
     plan = importer.plan(session, table, importer.guess_columns(table.headers), "dmy")
     assert plan.bad == [] and importer.commit(session, plan, NOW + 500) == 6
     restored = session.query(Transaction).all()
-    assert [r.cells[:6] for r in to_rows(restored)] == [r.cells[:6] for r in to_rows(txs)]
+    assert [r.cells[:7] for r in to_rows(restored)] == [r.cells[:7] for r in to_rows(txs)]
     d = compare(2026, book.read().old, to_rows(restored))   # sinkron berikutnya tidak memenuhi Dihapus
     assert d.deleted == [] and d.edited == []

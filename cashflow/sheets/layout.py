@@ -23,7 +23,8 @@ _YEAR = re.compile(r"([0-9]{4})-")
 _MONTH_HEADER_ROW = 5
 _MIN_ROWS = 100
 
-Cells = tuple   # 8 nilai sesuai kolom Semua transaksi
+Cells = tuple   # 9 nilai sesuai kolom Semua transaksi
+_TYPE, _CATEGORY, _ID = _HEAD.index("Tipe"), _HEAD.index("Kategori"), _HEAD.index("ID")   # sebelum ID: isi transaksi
 
 
 @dataclass(frozen=True)
@@ -62,13 +63,13 @@ class LayoutProblem(ValueError):
 
 
 # ---- baris ---------------------------------------------------------------------
-def to_rows(transactions) -> list[Row]:
-    """Terlama dulu."""
+def to_rows(transactions, names: dict[int, str]) -> list[Row]:
+    """Terlama dulu. `names`: nama tiap kategori."""
     out = []
     for t in sorted(transactions, key=lambda t: (t.occurred_ts, t.id)):
         at = wib_datetime(t.occurred_ts)
-        cells = (fmt_wib(t.occurred_ts), _TYPES[t.tx_type], plain(t.description), t.amount, t.deduction or "",
-                 plain(t.deduction_note), t.id, fmt_wib(t.created_ts))
+        cells = (fmt_wib(t.occurred_ts), _TYPES[t.tx_type], plain(names.get(t.category_id)), plain(t.description), t.amount,
+                 t.deduction or "", plain(t.deduction_note), t.id, fmt_wib(t.created_ts))
         out.append(Row(at.year, at.month, cells, total(t.tx_type, t.amount, t.deduction), fmt_wib(t.updated_ts)))
     return out
 
@@ -93,11 +94,19 @@ def expected_header(title: str) -> tuple[str, ...] | None:
     return _HEADS.get(title) or (_MONTH_HEAD if _MONTH.fullmatch(title) else None)
 
 
+def _before_categories(head: tuple[str, ...], found: tuple[str, ...]) -> bool:
+    old = tuple(h for h in head if h != "Kategori")
+    return found[:len(old)] == old
+
+
 def check(year: int, book: Book) -> None:
     for tab in book.tabs:
         head = expected_header(tab.title)
         if _MONTH.fullmatch(tab.title) and not tab.title.startswith(f"{year}-"):
             continue   # tidak pernah ditulis app di file ini
+        if head and _before_categories(head, tab.header):
+            raise LayoutProblem("Spreadsheet ini dibuat sebelum ada kategori. Buat spreadsheet baru yang kosong, bagikan, "
+                                "lalu ganti link-nya di Setting.")
         if head and tab.header and tab.header != head:
             raise LayoutProblem(f'Tab "{tab.title}" sudah ada dan isinya bukan dari app ini. Ganti nama tab itu, atau '
                                 "pakai spreadsheet baru yang kosong.")
@@ -109,38 +118,53 @@ def check(year: int, book: Book) -> None:
 
 
 def _key(cells: Cells) -> tuple:
-    return cells[:4]   # waktu, tipe, keterangan, nilai: sama dengan tanda transaksi yang sama saat impor
+    return _without_category(cells)[:4]   # waktu, tipe, keterangan, nilai: sama dengan tanda transaksi yang sama saat impor
 
 
-def compare(year: int, old: list[Cells], db: list[Row]) -> Diff:
-    """`db` berisi semua tahun, supaya transaksi yang pindah tahun tidak dikira dihapus."""
+def _without_category(cells: Cells) -> Cells:
+    return cells[:_CATEGORY] + cells[_CATEGORY + 1:]
+
+
+def _same_content(old: Cells, new: Cells, names: set[str]) -> bool:
+    """Kategori yang baru diisi, atau yang namanya diganti di Setting, bukan perubahan pada transaksinya."""
+    if old[_CATEGORY] in names:
+        return old[:_ID] == new[:_ID]
+    return _without_category(old[:_ID]) == _without_category(new[:_ID])
+
+
+def compare(year: int, old: list[Cells], db: list[Row], names: set[str]) -> Diff:
+    """`db` berisi semua tahun, supaya transaksi yang pindah tahun tidak dikira dihapus. `names`: nama semua kategori
+    sekarang, dirapikan dengan plain."""
     old = [_tidy(c) for c in old]
-    known = {r.cells[6:]: r for r in db}   # ID saja tidak cukup: database baru memakai ulang nomor yang sama
-    used = {c[6:] for c in old}
+    known = {r.cells[_ID:]: r for r in db}   # ID saja tidak cukup: database baru memakai ulang nomor yang sama
+    used = {c[_ID:] for c in old}
     # transaksi yang dipulihkan lewat impor punya ID baru; dihitung per jumlah supaya kembarannya tetap dibedakan
-    fresh = [r for r in db if r.cells[6:] not in used]
-    exact = Counter(r.cells[:6] for r in fresh)
+    fresh = [r for r in db if r.cells[_ID:] not in used]
+    exact = Counter(r.cells[:_ID] for r in fresh)
     lost = []
     diff = Diff()
     for cells in old:
-        now = known.get(cells[6:])
+        now = known.get(cells[_ID:])
         if now is not None:
-            if now.cells != cells:
+            if not _same_content(cells, now.cells, names):
                 diff.edited.append((cells, now.updated))
                 diff.moved_out |= now.year != year
-        elif exact[cells[:6]] > 0:
-            exact[cells[:6]] -= 1
+        elif exact[cells[:_ID]] > 0:
+            exact[cells[:_ID]] -= 1
         else:
             lost.append(cells)
-    # sisanya: dicatat ulang dengan potongan yang berbeda, atau memang dihapus
+    # sisanya: dicatat ulang dengan potongan atau kategori yang berbeda, atau memang dihapus
     similar: dict[tuple, list[Row]] = {}
     for r in reversed(fresh):
-        if exact[r.cells[:6]] > 0:
-            exact[r.cells[:6]] -= 1
+        if exact[r.cells[:_ID]] > 0:
+            exact[r.cells[:_ID]] -= 1
             similar.setdefault(_key(r.cells), []).append(r)
     for cells in lost:
         if again := similar.get(_key(cells)):
-            diff.edited.append((cells, again.pop().updated))
+            at = next((i for i, r in enumerate(again) if _same_content(cells, r.cells, names)), None)
+            now = again.pop() if at is None else again.pop(at)
+            if at is None:
+                diff.edited.append((cells, now.updated))
         else:
             diff.deleted.append(cells)
     return diff
@@ -191,13 +215,13 @@ class _Writer:
             "gridProperties": {"rowCount": rows, "columnCount": 12, "frozenRowCount": header_row(title)}}}})
         self.out.append({"addProtectedRange": {"protectedRange": {"range": {"sheetId": sheet_id}, "warningOnly": True}}})
         # Diedit dan Dihapus tanpa format: baris baru ditambahkan setelah baris berisi, dan sel berformat bisa ikut dihitung
-        money = {ALL: [(3, 5)], EDITED: [], DELETED: []}.get(title, [(1, 2), (3, 5), (6, 7)])
+        money = {ALL: [(4, 6)], EDITED: [], DELETED: []}.get(title, [(1, 2), (4, 6), (7, 8)])
         for start, end in money:
             self.out.append({"repeatCell": {
                 "range": {"sheetId": sheet_id, "startColumnIndex": start, "endColumnIndex": end},
                 "cell": {"userEnteredFormat": {"numberFormat": {"type": "NUMBER", "pattern": "#,##0"}}},
                 "fields": "userEnteredFormat.numberFormat"}})
-        for column, width in ((0, 150), (2, 240)):
+        for column, width in ((0, 150), (3, 240)):
             self.out.append({"updateDimensionProperties": {
                 "range": {"sheetId": sheet_id, "dimension": "COLUMNS", "startIndex": column, "endIndex": column + 1},
                 "properties": {"pixelSize": width}, "fields": "pixelSize"}})
@@ -246,10 +270,10 @@ class _Writer:
 
 
 def _month_sheet(rows: list[Row]) -> list:
-    money = {name: sum(r.total for r in rows if r.cells[1] == name) for name in _TYPES.values()}
+    money = {name: sum(r.total for r in rows if r.cells[_TYPE] == name) for name in _TYPES.values()}
     came, went = money[_TYPES["in"]], money[_TYPES["out"]]
     return [("Masuk", came), ("Keluar", went), ("Sisa", came - went), (), _MONTH_HEAD,
-            *((*r.cells[:6], r.total) for r in rows)]
+            *((*r.cells[:_ID], r.total) for r in rows)]
 
 
 def requests(year: int, book: Book, db: list[Row], diff: Diff, now: str, months: set[int] | None) -> list[dict]:

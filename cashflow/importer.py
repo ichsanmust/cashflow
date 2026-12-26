@@ -11,23 +11,25 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from cashflow import ledger
+from cashflow import categories, ledger
 from cashflow.bot.text_input import clean
 from cashflow.ledger import TxInput
 from cashflow.models import Transaction
 from cashflow.money import format_rp, parse_amount
 from cashflow.timeutil import fmt_wib, wib_ts
 
-FIELDS = {"time": "Waktu", "type": "Tipe", "description": "Keterangan", "amount": "Nilai", "deduction": "Potongan",
+FIELDS = {"time": "Waktu", "type": "Tipe", "category": "Kategori", "description": "Keterangan", "amount": "Nilai", "deduction": "Potongan",
           "deduction_note": "Keterangan potongan"}
 REQUIRED = ("time", "type", "description", "amount")
 _TYPES = {"masuk": "in", "pemasukan": "in", "keluar": "out", "pengeluaran": "out"}
 _TYPE_NAMES = {"in": "Pemasukan", "out": "Pengeluaran"}
 _NAMES = {"time": ("waktu", "tanggal", "tgl", "date"), "type": ("tipe", "jenis", "type"),
+          "category": ("kategori", "category"),
           "description": ("keterangan", "deskripsi", "description"), "amount": ("nilai", "nominal", "jumlah", "amount")}
 # waktu pengisian Google Form: dipakai hanya bila tidak ada kolom waktu transaksi
 _FORM_TIME = ({"timestamp"}, {"stempel", "waktu"}, {"cap", "waktu"})
@@ -151,15 +153,33 @@ def _unguard(text: str) -> str:
     return text[1:] if text.startswith("'") and text[1:].startswith(_FORMULA) else text
 
 
-def to_csv(rows) -> str:
+def to_csv(rows, names: dict[int, str]) -> str:
     """Kebalikan dari impor: kolomnya langsung dikenali, dan mengimpornya lagi tidak menggandakan data."""
     out = io.StringIO(newline="")
     w = csv.writer(out)
     w.writerow(FIELDS.values())
     for t in rows:
-        w.writerow([fmt_wib(t.occurred_ts), _TYPE_NAMES[t.tx_type], _guard(t.description), t.amount, t.deduction or "",
-                    _guard(t.deduction_note)])
+        w.writerow([fmt_wib(t.occurred_ts), _TYPE_NAMES[t.tx_type], _guard(names.get(t.category_id)), _guard(t.description), t.amount, t.deduction or "", _guard(t.deduction_note)])
     return "\ufeff" + out.getvalue()   # tanda UTF-8, supaya Excel tidak merusak hurufnya
+
+
+def template(category: str) -> bytes:
+    """File Excel contoh: semua judul kolom dan satu baris untuk ditiru."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Transaksi"
+    ws.append(list(FIELDS.values()))
+    ws.append([datetime(2026, 1, 31, 12), _TYPE_NAMES["out"], category, "Contoh, hapus baris ini", 25_000, 1_000, "Biaya admin"])
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+    ws["A2"].number_format = "yyyy-mm-dd hh:mm"
+    ws["C2"].data_type = "s"   # nama yang diawali = bukan rumus
+    for column, width in zip("ABCDEFG", (18, 14, 16, 34, 14, 14, 24)):
+        ws.column_dimensions[column].width = width
+    ws.freeze_panes = "A2"
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
 
 
 def _known(headers: list[str]) -> int:
@@ -348,7 +368,12 @@ def _mixed_warning(t: Table, column: int, dates: list[tuple[int, str]]) -> str |
             "Hari dan bulan di tanggal asli bisa sudah tertukar di spreadsheet; periksa sebelum mengimpor.")
 
 
-def _row(cell, order: str) -> tuple[TxInput | None, str]:
+def _same(name: str) -> str:
+    """Bentuk nama kategori untuk dibandingkan: huruf besar kecil dan tanda dari export tidak membedakan."""
+    return _unguard(plain(name)).casefold()
+
+
+def _row(cell, order: str, known: dict[str, int]) -> tuple[TxInput | None, str]:
     """Satu baris menjadi transaksi, atau None beserta semua alasannya."""
     problems, tx = [], TxInput("", 0, _unguard(cell("description")), 0, 0, _unguard(cell("deduction_note")) or None)
 
@@ -370,8 +395,14 @@ def _row(cell, order: str) -> tuple[TxInput | None, str]:
             raise ValueError(f'Tipe tidak dikenali: "{text[:30]}"')
         return _TYPES[text.lower()]
 
+    def kategori(text: str) -> int:
+        if _same(text) not in known:
+            raise ValueError(f'Kategori tidak dikenali: "{text[:40]}". Tambahkan dulu di Setting.')
+        return known[_same(text)]
+
     tx.occurred_ts = attempt("time", lambda t: _time(t, order))
     tx.tx_type = attempt("type", tipe)
+    tx.category_id = attempt("category", kategori, required=False) or None
     attempt("description", str)
     tx.amount = attempt("amount", _amount)
     tx.deduction = attempt("deduction", lambda t: 0 if t == "-" else _amount(t), required=False)
@@ -400,6 +431,7 @@ def plan(s: Session, t: Table, columns: dict, date_order: str, progress=_no_prog
         raise ValueError("Pilih urutan tanggal: hari/bulan atau bulan/hari")
     _check_columns(t.headers, columns)
     good, bad, dates, tiny = [], [], [], []
+    names = {_same(name): i for i, name in categories.names(s).items()}
     for i, (number, row) in enumerate(t.rows, 1):
         if i % 200 == 0 or i == len(t.rows):
             progress("Memeriksa baris", i, len(t.rows))
@@ -416,7 +448,7 @@ def plan(s: Session, t: Table, columns: dict, date_order: str, progress=_no_prog
         if wrong:
             bad.append((number, "; ".join(wrong)))
             continue
-        tx, why = _row(cell, date_order)
+        tx, why = _row(cell, date_order, names)
         if tx is None:
             bad.append((number, why))
         else:
@@ -440,6 +472,9 @@ def plan(s: Session, t: Table, columns: dict, date_order: str, progress=_no_prog
     if tiny:
         warnings.append(f"{len(tiny)} baris bernilai di bawah {format_rp(_TINY)}, misalnya baris {tiny[0][0]}: "
                         f"{format_rp(tiny[0][1])}. Periksa format angka di spreadsheet.")
+    empty = sum(t.category_id is None for t in ready)
+    if empty and columns.get("category") is not None:
+        warnings.append(f"{empty} baris tanpa kategori. Tetap bisa diimpor; kategorinya bisa diisi nanti di halaman Transaksi.")
     return ImportPlan(ready, bad, len(good) - len(ready), warnings)
 
 

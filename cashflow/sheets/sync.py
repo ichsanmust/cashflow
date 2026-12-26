@@ -11,8 +11,10 @@ from pathlib import Path
 
 from sqlalchemy import select
 
+from cashflow import categories
 from cashflow.bot.telegram import Telegram
 from cashflow.db import run_db
+from cashflow.importer import plain
 from cashflow.models import Transaction
 from cashflow.settings_store import load_settings
 from cashflow.sheets import config
@@ -33,7 +35,7 @@ STOP_WAIT_S = 5       # tulisan yang sudah dikirim ditunggu sebentar saat app be
 _NO_KEY = "File kunci yang tersimpan tidak bisa dibuka. Unggah ulang file kunci."
 _UNKNOWN = "Terjadi kesalahan saat menyinkronkan. Rinciannya di log."
 _COLUMNS = (Transaction.id, Transaction.tx_type, Transaction.occurred_ts, Transaction.description, Transaction.amount,
-            Transaction.deduction, Transaction.deduction_note, Transaction.created_ts, Transaction.updated_ts)
+            Transaction.deduction, Transaction.deduction_note, Transaction.category_id, Transaction.created_ts, Transaction.updated_ts)
 
 
 @dataclass
@@ -47,7 +49,7 @@ class _Job:
 
 
 def _all_rows(s) -> list[Row]:
-    return to_rows(s.execute(select(*_COLUMNS)).all())
+    return to_rows(s.execute(select(*_COLUMNS)).all(), categories.names(s))
 
 
 def _of(rows: list[Row], year: int) -> list[Row]:
@@ -214,9 +216,10 @@ class SheetSync:
         def load(s):
             cfg = config.load(s)
             if how == "auto" and not cfg.auto:
-                return cfg, [], {}
-            return cfg, _all_rows(s), {y: config.load_state(s, y) for y in cfg.links}
-        cfg, rows, states = await run_db(self._sf, load)
+                return cfg, [], {}, set()
+            names = {plain(name) for name in categories.names(s).values()}
+            return cfg, _all_rows(s), {y: config.load_state(s, y) for y in cfg.links}, names
+        cfg, rows, states, names = await run_db(self._sf, load)
         jobs = [_Job(y, cfg.links[y], st, _of(rows, y)) for y, st in sorted(states.items()) if only is None or y in only]
         if cfg.key_unreadable:
             for j in jobs:
@@ -231,7 +234,7 @@ class SheetSync:
             return cfg.auto
         client = self._make_client(cfg.email, cfg.private_key)
         try:
-            ready = [j for j in jobs if await self._attempt(j, cfg.auto, self._read(client, j, rows))]
+            ready = [j for j in jobs if await self._attempt(j, cfg.auto, self._read(client, j, rows, names))]
             # file tujuan dulu, baru file yang ditinggalkan transaksinya
             for j in sorted(ready, key=lambda j: j.diff.moved_out):
                 await self._attempt(j, cfg.auto, self._write(client, j, rows, how))
@@ -261,10 +264,10 @@ class SheetSync:
             self._pauses.pop(j.year, None)
         return False
 
-    async def _read(self, client, j: _Job, rows: list[Row]) -> bool:
+    async def _read(self, client, j: _Job, rows: list[Row], names: set[str]) -> bool:
         j.book = await client.read(j.sheet_id)
         check(j.year, j.book)
-        j.diff = compare(j.year, j.book.old, rows)
+        j.diff = compare(j.year, j.book.old, rows, names)
         missing = len(j.diff.deleted)
         if needs_approval(j.diff, j.book.old, rows) and missing > j.state.approved:
             self._pauses.pop(j.year, None)

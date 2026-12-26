@@ -100,5 +100,5 @@ class FakeBook:
                 at = header_row(t["title"]) - 1
                 found = tuple(rows[at][:len(head)]) if at < len(rows) and rows[at] else ("?",)
             tabs.append(Tab(t["id"], t["title"], i, t["rows"], found))
-        old = [tuple(r[:8]) for r in self.values("Semua transaksi")[1:] if r] if "Semua transaksi" in self.titles() else []
+        old = [tuple(r[:9]) for r in self.values("Semua transaksi")[1:] if r] if "Semua transaksi" in self.titles() else []
         return Book(tabs, old)
