@@ -15,7 +15,8 @@ TELEGRAM_API = "https://api.telegram.org"
 TIMEOUT_S = 30
 DETAIL_MAX = 200
 SAMPLE_AMOUNT = 12_345
-TEST_TEXT = "Notifikasi dari Cashflow akan masuk ke chat ini."
+TEST_TEXT = ("Cashflow tersambung ke chat ini.\n\n"
+             "Untuk mencatat, nyalakan Bot aktif di Setting, lalu kirim foto struk atau ketik transaksinya.")
 
 
 def _scrub(text: str, *secrets: str) -> str:

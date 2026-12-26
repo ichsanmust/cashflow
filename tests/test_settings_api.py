@@ -85,7 +85,7 @@ def test_check_telegram_sends_message_without_logging_token(caplog):
     assert _check(handler)["ok"] is True
     assert str(seen[0].url) == f"https://api.telegram.org/bot{TOKEN}/sendMessage"
     assert parse_qs(seen[0].content.decode()) == {
-        "chat_id": [CHAT], "text": ["Notifikasi dari Cashflow akan masuk ke chat ini."]}
+        "chat_id": [CHAT], "text": [diagnostics.TEST_TEXT]}
     assert TOKEN not in caplog.text
 
 

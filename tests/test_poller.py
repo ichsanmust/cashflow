@@ -305,8 +305,8 @@ async def test_card_is_escaped_monospace_with_buttons():
     def handler(req):
         seen.update(json.loads(req.content))
         return ok({"message_id": 5})
-    assert await client(handler).send(1, "a <b> & c", [[("Simpan", "d:1:save")]], pre=True) == 5
-    assert seen == {"chat_id": 1, "text": "<pre>a &lt;b&gt; &amp; c</pre>", "parse_mode": "HTML",
+    assert await client(handler).send(1, "<b>a</b> &amp; c", [[("Simpan", "d:1:save")]], html=True) == 5
+    assert seen == {"chat_id": 1, "text": "<b>a</b> &amp; c", "parse_mode": "HTML",
                     "reply_markup": {"inline_keyboard": [[{"text": "Simpan", "callback_data": "d:1:save"}]]}}
 
 

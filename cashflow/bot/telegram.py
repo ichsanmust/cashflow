@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import html
 
 import httpx
 
@@ -81,22 +80,22 @@ class Telegram:
         return await self._once("getUpdates", payload, timeout + 10) or []
 
     @staticmethod
-    def _message(chat_id: int, text: str, buttons: Buttons | None, pre: bool) -> dict:
+    def _message(chat_id: int, text: str, buttons: Buttons | None, html: bool) -> dict:
         out = {"chat_id": chat_id, "text": text, "reply_markup": _keyboard(buttons)}
-        if pre:   # huruf selebar sama, supaya titik dua di kartu lurus
-            out |= {"text": f"<pre>{html.escape(text, quote=False)}</pre>", "parse_mode": "HTML"}
+        if html:   # teksnya sudah HTML (lihat cards.py); selain itu dikirim apa adanya
+            out["parse_mode"] = "HTML"
         return out
 
-    async def send(self, chat_id: int, text: str, buttons: Buttons | None = None, pre: bool = False) -> int:
-        payload = self._message(chat_id, text, buttons, pre)
+    async def send(self, chat_id: int, text: str, buttons: Buttons | None = None, html: bool = False) -> int:
+        payload = self._message(chat_id, text, buttons, html)
         if not buttons:
             del payload["reply_markup"]
         return (await self._call("sendMessage", payload))["message_id"]
 
     async def edit(self, chat_id: int, message_id: int, text: str, buttons: Buttons | None = None,
-                   pre: bool = False) -> None:
+                   html: bool = False) -> None:
         try:
-            await self._call("editMessageText", self._message(chat_id, text, buttons, pre) | {"message_id": message_id})
+            await self._call("editMessageText", self._message(chat_id, text, buttons, html) | {"message_id": message_id})
         except TelegramError as e:
             if "message is not modified" not in e.detail:
                 raise
