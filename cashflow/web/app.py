@@ -1,4 +1,4 @@
-"""FastAPI app: pages (behind login), /static and REST API; the lifespan runs the Telegram poller."""
+"""FastAPI app: pages (behind login), /static and REST API; the lifespan runs the Telegram poller and the Google Sheets backup."""
 from __future__ import annotations
 
 import asyncio
@@ -14,7 +14,7 @@ from sqlalchemy.orm import sessionmaker
 from cashflow.auth import IpLimiter, require_user
 from cashflow.db import DB_DOWN
 from cashflow.events import Hub, watch
-from cashflow.web import api, import_api, ledger_api, receipt_api, ws
+from cashflow.web import api, import_api, ledger_api, receipt_api, sheets_api, ws
 
 log = logging.getLogger(__name__)
 
@@ -76,14 +76,18 @@ def _page_route(name: str):
     return page
 
 
-def create_app(session_factory, env, poller=None) -> FastAPI:
+def create_app(session_factory, env, poller=None, sheets=None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if poller is not None:
             await poller.start()
+        if sheets is not None:
+            await sheets.start()
         try:
             yield
         finally:
+            if sheets is not None:
+                await sheets.stop()
             if poller is not None:
                 await poller.stop()
 
@@ -93,11 +97,14 @@ def create_app(session_factory, env, poller=None) -> FastAPI:
     app.state.session_factory = session_factory
     app.state.env = env
     app.state.poller = poller
+    app.state.sheets = sheets
     app.state.hub = hub = Hub()
     if isinstance(session_factory, sessionmaker):
-        watch(session_factory, hub)
+        watch(session_factory, hub, after=None if sheets is None else lambda: sheets.changed())
     if poller is not None:
         poller.on_change = lambda: hub.publish("bot", poller.status())
+    if sheets is not None:
+        sheets.on_change = lambda: hub.publish("sheets")
     app.state.login_limiter = IpLimiter()  # failed /api/login and /api/password per client IP
     app.state.import_turn = asyncio.Lock()
     app.state.diag_last = {}  # waktu tes koneksi terakhir, untuk jeda antar tes
@@ -111,6 +118,7 @@ def create_app(session_factory, env, poller=None) -> FastAPI:
     app.include_router(ledger_api.router)
     app.include_router(import_api.router)
     app.include_router(receipt_api.router)
+    app.include_router(sheets_api.router)
     app.include_router(ws.router)
     app.add_middleware(SecurityHeaders, hsts=env.cookie_secure)
     return app

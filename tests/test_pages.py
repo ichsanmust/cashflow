@@ -27,7 +27,8 @@ def test_pages_need_login(anon_client, url):
     assert r.status_code == 303 and r.headers["location"] == "/login"
 
 
-@pytest.mark.parametrize("name", ["summary.js", "transactions.js", "money.js", "settings.js", "info.js", "privacy.js", "charts.js"])
+@pytest.mark.parametrize("name", ["summary.js", "transactions.js", "money.js", "settings.js", "info.js", "privacy.js", "charts.js",
+                                  "sheets.js"])
 def test_scripts_never_use_inner_html(name):
     assert "innerHTML" not in (STATIC / name).read_text()
 
@@ -36,6 +37,14 @@ def test_settings_page_has_every_form(client):
     text = client.get("/settings").text
     for name in ("settings-form", "ai-manage", "telegram-group", "test-telegram", "ai-active", "import-form", "password-form"):
         assert f'id="{name}"' in text
+
+
+def test_settings_page_has_the_sheets_backup_after_import(client):
+    text = client.get("/settings").text
+    main = text[text.index('<div class="stack main-col">'):text.index('<div class="stack side-col">')]
+    assert main.index('id="import-box"') < main.index('<details class="section" id="sheets-box">') < main.index('id="sheets-form"')
+    assert client.get("/static/sheets.js").status_code == 200
+    assert 'from "/static/sheets.js"' in (STATIC / "settings.js").read_text()
 
 
 def test_settings_side_column_rules_cannot_match_the_main_column():

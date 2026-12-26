@@ -350,6 +350,8 @@ Sertifikat subdomain baru bisa butuh beberapa puluh detik: `sudo journalctl -u c
 
 ---
 
+**Google Sheets (bila dipakai):** sebelum app dinyalakan di VPS, matikan **Sinkron otomatis** di app lokal (Setting → Backup ke Google Sheets), dan jangan lagi menekan **Sinkronkan sekarang** di lokal. Hanya satu app yang boleh mengisi spreadsheet yang sama. Panduannya: [`backup-google-sheets.md`](backup-google-sheets.md).
+
 ## Tahap 6: Verifikasi (semua aplikasi)
 
 Ganti `<IP_VPS>`:

@@ -15,7 +15,7 @@ Pemilik mencatat pemasukan dan pengeluaran pribadi lewat Google Form yang tersam
 
 ### Bukan tujuan
 - Kategori, anggaran, multi-rekening, saldo rekening, multi-pengguna, dan mata uang asing.
-- Sinkron ke Google Spreadsheet setelah impor awal.
+- Sinkron ke Google Spreadsheet setelah impor awal. Diganti oleh [desain backup ke Google Sheets](2026-12-26-backup-google-sheets-design.md).
 - App native iPhone atau Shortcut (bisa ditambahkan nanti).
 
 ## 2. Pendekatan

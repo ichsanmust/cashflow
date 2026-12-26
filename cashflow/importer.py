@@ -134,7 +134,7 @@ _FORMULA = tuple("=+-@'")
 _SPLIT_FORMULA = re.compile(r";(?=\s*[=+\-@])")
 
 
-def _plain(text: str | None) -> str:
+def plain(text: str | None) -> str:
     """Tanpa karakter nol (membuat file ditolak saat diimpor), dan tanpa titik koma di depan = + - @: Excel berbahasa
     Indonesia memisah kolom di titik koma, jadi sisanya akan menjadi rumus."""
     return _SPLIT_FORMULA.sub(",", clean((text or "").replace("\0", "")))
@@ -143,7 +143,7 @@ def _plain(text: str | None) -> str:
 def _guard(text: str | None) -> str:
     """Teks yang diawali = + - @ dijalankan Excel sebagai rumus, padahal keterangan bisa berasal dari gambar struk.
     Tanda petik di depannya membuatnya tetap teks; _unguard membuangnya lagi saat impor."""
-    text = _plain(text)
+    text = plain(text)
     return "'" + text if text.startswith(_FORMULA) else text
 
 
@@ -392,7 +392,7 @@ def _check_columns(headers: list[str], columns: dict) -> None:
 
 def _key(t) -> tuple:
     """Tanda transaksi yang sama. Potongan tidak ikut: bisa baru dicocokkan atau diubah belakangan."""
-    return (t.tx_type, t.occurred_ts, _unguard(_plain(t.description)), t.amount)
+    return (t.tx_type, t.occurred_ts, _unguard(plain(t.description)), t.amount)
 
 
 def plan(s: Session, t: Table, columns: dict, date_order: str, progress=_no_progress) -> ImportPlan:

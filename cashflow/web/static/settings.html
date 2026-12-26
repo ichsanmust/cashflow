@@ -91,6 +91,38 @@
           </div>
         </form>
       </details>
+
+      <details class="section" id="sheets-box">
+        <summary class="section-head"><h3>Backup ke Google Sheets</h3><span class="aside" id="sheets-sum">Memuat&hellip;</span></summary>
+        <form class="sec-body" id="sheets-form" novalidate>
+          <div id="sheets-load"></div>
+          <div class="field">
+            <label for="sheets-key">File kunci (.json)</label>
+            <input id="sheets-key" name="key" type="file" accept=".json,application/json">
+            <span class="hint" id="sheets-key-state"></span>
+            <p class="error" data-error="key" role="alert"></p>
+          </div>
+          <div class="sheets-share" id="sheets-share" hidden>
+            <p class="note">Bagikan setiap spreadsheet sebagai Editor ke:</p>
+            <div class="actions">
+              <span class="sheets-email" id="sheets-email"></span>
+              <button class="btn" type="button" id="sheets-copy">Salin</button>
+              <span class="note" id="sheets-copy-msg" role="status"></span>
+            </div>
+          </div>
+          <label class="check" for="sheets-auto">
+            <input id="sheets-auto" name="auto" type="checkbox">
+            <span>Sinkron otomatis</span>
+          </label>
+          <div id="sheets-years"></div>
+          <div class="actions">
+            <button class="btn primary" type="submit" id="sheets-save" disabled>Simpan</button>
+            <button class="btn" type="button" id="sheets-sync" disabled>Sinkronkan sekarang</button>
+            <span class="note" id="sheets-msg" role="status"></span>
+          </div>
+          <p class="note" id="sheets-why"></p>
+        </form>
+      </details>
     </div>
 
     <div class="stack side-col">
