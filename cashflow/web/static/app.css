@@ -1,5 +1,5 @@
-/* Cashflow - hitam pekat, dengan warna dari ikon app: dompet kuningan dan uang kertas hijau (tanpa CDN).
-   Kuningan: tombol utama, link, yang sedang dipilih. Hijau: uang masuk (dan status baik). Merah: minus, galat, dan hapus.
+/* Cashflow - hitam pekat, dengan warna dari ikon app: dompet emas dan uang kertas hijau (tanpa CDN).
+   Emas: tombol utama, link, yang sedang dipilih. Hijau: uang masuk (dan status baik). Merah: minus, galat, dan hapus.
    Kartu dibedakan dari latar lewat terangnya, bukan garis tepi. Kontras teks minimal 4,5:1 di semua latar. */
 :root {
   --bg: #000000;
@@ -11,18 +11,18 @@
   --text: #eeece6;
   --text-soft: #bfbbb1;
   --muted: #969187;
-  --accent: #dcb469;
-  --accent-hover: #e8c684;
-  --accent-soft: rgba(220, 180, 105, 0.16);
-  --on-accent: #1b1507;
-  --wallet: #221a0f;       /* kartu bulan berjalan */
-  --wallet-line: #453620;
-  --up: #56c596;
-  --up-soft: rgba(86, 197, 150, 0.14);
-  --down: #d9695f;         /* chart dan tanda, bukan teks */
-  --down-text: #f09187;
-  --down-soft: rgba(217, 105, 95, 0.14);
-  --danger: #bf4038;
+  --accent: #ffb300;
+  --accent-hover: #ffc53d;
+  --accent-soft: rgba(255, 179, 0, 0.16);
+  --on-accent: #1f1400;
+  --wallet: #2a1c00;       /* kartu bulan berjalan */
+  --wallet-line: #533a05;
+  --up: #1fd17f;
+  --up-soft: rgba(31, 209, 127, 0.14);
+  --down: #ff5a4f;         /* chart dan tanda, bukan teks */
+  --down-text: #ff8278;
+  --down-soft: rgba(255, 90, 79, 0.14);
+  --danger: #d0342b;
   --fs-xs: 12px;
   --fs-sm: 13px;
   --fs-base: 14px;
@@ -118,7 +118,7 @@ html, .scroll {
   cursor: pointer; color: var(--text-soft); font-size: var(--fs-xs); font-weight: 600;
   transition: color 150ms var(--ease), background-color 150ms var(--ease), border-color 150ms var(--ease), transform 100ms var(--ease);
 }
-.linkbtn:hover { color: var(--down-text); background: var(--down-soft); border-color: rgba(217, 105, 95, 0.4); }
+.linkbtn:hover { color: var(--down-text); background: var(--down-soft); border-color: rgba(255, 90, 79, 0.4); }
 .linkbtn.eye { width: 34px; padding: 0; min-height: 30px; }
 .linkbtn.eye:hover { color: var(--text); background: var(--surface-hover); border-color: var(--line-strong); }
 .linkbtn.eye svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -312,7 +312,7 @@ input[type="number"] { -moz-appearance: textfield; }
   display: block;
   padding: 9px 12px; border-radius: var(--radius-sm);
   background: var(--down-soft);
-  border: 1px solid rgba(217, 105, 95, 0.4);
+  border: 1px solid rgba(255, 90, 79, 0.4);
   color: var(--down-text);
   font-size: var(--fs-sm); line-height: 1.4;
   animation: msgIn 180ms var(--ease);
@@ -402,7 +402,7 @@ tr.sel td.muted, tr.sel td .muted, tr.pick:hover td.muted, tr.pick:hover td .mut
   font-size: var(--fs-xs); font-weight: 600; line-height: 1.35; vertical-align: middle;
   border: 1px solid var(--line); background: var(--surface); color: var(--text-soft);
 }
-.st-badge.st-accepted { background: var(--up-soft); border-color: rgba(86, 197, 150, 0.35); color: var(--up); }
+.st-badge.st-accepted { background: var(--up-soft); border-color: rgba(31, 209, 127, 0.35); color: var(--up); }
 .llm-name { font-weight: 600; overflow-wrap: anywhere; }
 .llm-name + .st-badge { margin-left: 8px; }
 .llm-sub { margin-top: 2px; color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
@@ -631,7 +631,7 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, 0.74); }
 }
 
 .btn.danger { background: var(--danger); border-color: var(--danger); color: #ffffff; font-weight: 700; }
-.btn.danger:hover { background: #a8352e; border-color: #a8352e; }
+.btn.danger:hover { background: #b32a22; border-color: #b32a22; }
 .btn.danger:disabled:hover { background: var(--danger); border-color: var(--danger); }
 a.btn:hover { color: var(--text); }
 body.modal-open { overflow: hidden; }
@@ -870,7 +870,7 @@ dialog.modal.tx-modal { width: min(440px, calc(100% - 24px)); overflow-y: auto; 
 .live i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .live.on i { background: var(--up);  }
 tr.fresh td { animation: fresh 2.4s var(--ease); }
-@keyframes fresh { from { background: rgba(220, 180, 105, 0.26); } to { background: transparent; } }
+@keyframes fresh { from { background: rgba(255, 179, 0, 0.26); } to { background: transparent; } }
 
 /* ---- transaksi terakhir di Resume ---- */
 .section-head > .link { position: relative; margin-left: auto; font-size: var(--fs-sm); font-weight: 600; }
@@ -902,7 +902,7 @@ li.fresh { animation: fresh 2.4s var(--ease); }
 .drop:focus-within, .drop.over { border-color: var(--accent); }
 .drop.over { background: var(--accent-soft); }
 .drop[data-state="busy"], .drop[data-state="done"] { border-style: solid; }
-.drop[data-state="done"] { border-color: rgba(86, 197, 150, 0.5); }
+.drop[data-state="done"] { border-color: rgba(31, 209, 127, 0.5); }
 .drop.over[data-state] { border-color: var(--accent); }
 .field .drop .drop-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .field .drop .drop-input:disabled { opacity: 0; cursor: default; }
