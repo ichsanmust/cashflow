@@ -1,4 +1,4 @@
-// Setting: Telegram, koneksi AI, impor CSV, dan ganti password. Backup ke Google Sheets ada di sheets.js, kategori di categories.js.
+// Setting: Telegram, koneksi AI, impor CSV, dan ganti password. Backup ke Google Sheets ada di sheets.js, kategori di categories.js, widget iPhone di widget.js.
 // Token, chat ID, dan API key tidak pernah dikirim server: kolomnya selalu kosong, kosong = tidak diubah.
 import { initCategories } from "/static/categories.js";
 import { infoIcon } from "/static/info.js";
@@ -6,6 +6,7 @@ import { onPrivacy, rp } from "/static/privacy.js";
 import { catchFiles, dropzone, progressBar } from "/static/dropzone.js";
 import { clearErrors, errorSlot, initSheets, refreshSheets, say, showFieldError, when } from "/static/sheets.js";
 import { api, busy, download, el, errorText, initShell, live, loadError, upload } from "/static/shell.js";
+import { initWidget } from "/static/widget.js";
 
 const $ = (id) => document.getElementById(id);
 const view = { saved: null };
@@ -575,6 +576,7 @@ $("password-form").addEventListener("submit", changePassword);
 
 initSheets();
 initCategories({ openDialog, confirmDialog });
+initWidget({ confirmDialog });
 live("bot", paintStatus);
 live("sync", refreshStatus);
 for (const type of ["sheets", "transactions", "sync"]) live(type, refreshSheets);

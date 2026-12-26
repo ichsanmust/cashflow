@@ -577,6 +577,11 @@ details.section > summary .aside { margin-left: auto; }
 #sheets-why { margin: 8px 0 0; }
 #sheets-why:empty { display: none; }
 
+/* ---- setting: widget iPhone (widget.js) ---- */
+.widget-token { margin: 14px 0; }
+.widget-token .note { margin: 0 0 6px; }
+#widget-token { min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-sm); user-select: all; }
+
 /* ---- modal konfirmasi modern ---- */
 dialog.modal {
   padding: 0; border: 1px solid var(--line-strong); border-radius: var(--radius);

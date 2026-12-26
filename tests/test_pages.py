@@ -29,7 +29,7 @@ def test_pages_need_login(anon_client, url):
 
 
 @pytest.mark.parametrize("name", ["summary.js", "transactions.js", "money.js", "settings.js", "info.js", "privacy.js", "charts.js",
-                                  "sheets.js", "categories.js"])
+                                  "sheets.js", "categories.js", "widget.js"])
 def test_scripts_never_use_inner_html(name):
     assert "innerHTML" not in (STATIC / name).read_text()
 
@@ -135,3 +135,14 @@ def test_categories_show_in_the_form_list_filter_and_summary(client):
     js = (STATIC / "transactions.js").read_text()
     assert '"/api/categories"' in js and "category_id: category" in js and "&category=" in js
     assert "&category=" in (STATIC / "summary.js").read_text()   # nama parameter yang sama dengan halaman Transaksi
+
+
+def test_settings_page_has_the_widget_card_after_sheets(client):
+    text = client.get("/settings").text
+    assert text.index('id="sheets-box"') < text.index('id="widget-box"') < text.index('<div class="stack side-col">')
+    assert 'from "/static/widget.js"' in (STATIC / "settings.js").read_text()
+
+
+def test_widget_script_has_one_address_to_fill_in_and_no_secret(anon_client):
+    text = anon_client.get("/static/widget-scriptable.js").text
+    assert text.count("__ALAMAT__") == 1 and "http" not in text.lower().replace("http ${kode}", "")
