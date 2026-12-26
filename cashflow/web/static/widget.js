@@ -77,9 +77,9 @@ async function loadScript() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     script = (await res.text()).replace("__ALAMAT__", location.origin);
     $("widget-copy-script").disabled = false;
-    say($("widget-script-msg"), "");
+    say($("widget-msg"), "");
   } catch {
-    say($("widget-script-msg"), "Skrip gagal dimuat. Tutup lalu buka lagi bagian ini.", true);
+    say($("widget-msg"), "Skrip gagal dimuat. Tutup lalu buka lagi bagian ini.", true);
   }
 }
 
@@ -87,7 +87,7 @@ export function initWidget(tools) {
   confirmDialog = tools.confirmDialog;
   $("widget-create").addEventListener("click", create);
   $("widget-revoke").addEventListener("click", revoke);
-  $("widget-copy-script").addEventListener("click", () => copy(script, $("widget-script-msg"),
+  $("widget-copy-script").addEventListener("click", () => copy(script, $("widget-msg"),
     () => "Tidak bisa menyalin. Buka Cashflow lewat alamat https."));
   $("widget-copy-token").addEventListener("click", () => copy(token, $("widget-token-msg"), () => {
     getSelection().selectAllChildren($("widget-token"));
