@@ -1,9 +1,10 @@
-// Setting: Telegram, koneksi AI, impor CSV, dan ganti password.
+// Setting: Telegram, koneksi AI, impor CSV, dan ganti password. Backup ke Google Sheets ada di sheets.js.
 // Token, chat ID, dan API key tidak pernah dikirim server: kolomnya selalu kosong, kosong = tidak diubah.
 import { infoIcon } from "/static/info.js";
 import { onPrivacy, rp } from "/static/privacy.js";
 import { catchFiles, dropzone, progressBar } from "/static/dropzone.js";
-import { api, busy, el, errorText, initShell, live, loadError, MONTHS, upload } from "/static/shell.js";
+import { clearErrors, errorSlot, initSheets, refreshSheets, say, showFieldError, when } from "/static/sheets.js";
+import { api, busy, el, errorText, initShell, live, loadError, upload } from "/static/shell.js";
 
 const $ = (id) => document.getElementById(id);
 const view = { saved: null };
@@ -23,27 +24,6 @@ const BOT_STATES = {
   off: ["Mati", "muted"], connecting: ["Menghubungkan…", ""], ok: ["Tersambung", "up"],
   bad_token: ["Token salah", "down"], conflict: ["Token dipakai app lain", "down"], error: ["Gangguan", "down"],
 };
-
-const errorSlot = (form, key) => form.querySelector(`[data-error="${key}"]`);
-
-function clearErrors(form) {
-  for (const p of form.querySelectorAll("[data-error]")) p.textContent = "";
-}
-
-/** Menaruh detail "<kolom>: pesan" di bawah kolomnya; false bila kolom itu tidak ada di form ini. */
-function showFieldError(form, detail) {
-  const i = detail.indexOf(": ");
-  const slot = i > 0 ? errorSlot(form, detail.slice(0, i)) : null;
-  if (!slot) return false;
-  slot.textContent = detail.slice(i + 2);
-  form.elements[detail.slice(0, i)]?.focus();
-  return true;
-}
-
-function say(node, text, isError = false) {
-  node.className = isError ? "error" : "note";
-  node.textContent = text;
-}
 
 const labelRow = (id, label, info) =>
   el("div", { class: "label-row" }, el("label", { for: id, text: label }), infoIcon(label, info));
@@ -372,9 +352,6 @@ const importZone = dropzone({
 });
 const commitBar = progressBar("Impor");
 
-/** "2026-12-25T13:20" -> "25 Des 2026, 13:20"; tahun ikut tampil supaya tanggal yang salah baca kelihatan. */
-const when = (at) => `${Number(at.slice(8, 10))} ${MONTHS[Number(at.slice(5, 7)) - 1].slice(0, 3)} ${at.slice(0, 4)}, ${at.slice(11)}`;
-
 function paintCommit(enabled) {
   $("import-commit").textContent = `Impor ${imp.ready} transaksi`;
   $("import-commit").disabled = !enabled || imp.ready === 0;
@@ -580,9 +557,12 @@ catchFiles({ zone: () => importZone });
 $("import-form").addEventListener("submit", commit);
 $("password-form").addEventListener("submit", changePassword);
 
+initSheets();
 live("bot", paintStatus);
 live("sync", refreshStatus);
+for (const type of ["sheets", "transactions", "sync"]) live(type, refreshSheets);
 initShell();
 loadSettings();
 loadAi();
 refreshStatus();
+refreshSheets();

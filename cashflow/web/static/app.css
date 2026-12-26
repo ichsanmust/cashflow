@@ -503,6 +503,20 @@ details.section > summary .aside { margin-left: auto; }
 .settings .side-col .actions { flex-direction: column; align-items: stretch; gap: 8px; }
 .settings .side-col .actions .btn { width: 100%; }
 
+/* ---- setting: backup ke Google Sheets (sheets.js) ---- */
+.field input[type="file"] { width: 100%; min-width: 0; font-size: var(--fs-sm); cursor: pointer; }
+.sheets-share { margin-bottom: 14px; }
+.sheets-share .note { margin: 0 0 6px; }
+.sheets-email { min-width: 0; overflow-wrap: anywhere; font-weight: 600; user-select: all; }
+.sheets-year label { font-weight: 700; }
+.sheets-link { display: flex; gap: 8px; }
+.sheets-link input { flex: 1; min-width: 0; }
+.sheets-link .btn { flex: none; align-self: center; }
+.sheets-status { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; overflow-wrap: anywhere; }
+.sheets-status p { margin: 0; }
+#sheets-why { margin: 8px 0 0; }
+#sheets-why:empty { display: none; }
+
 /* ---- modal konfirmasi modern ---- */
 dialog.modal {
   padding: 0; border: 1px solid var(--line-strong); border-radius: var(--radius);
